@@ -65,6 +65,18 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+function parseISODateUTC(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function diffDaysInclusive(startISO: string, endISO: string): number {
+  const diff = Math.round(
+    (parseISODateUTC(endISO) - parseISODateUTC(startISO)) / 86400000
+  );
+  return Math.max(1, diff + 1);
+}
+
 export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   entries,
   onAddEntry,
@@ -100,36 +112,134 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   const monthPrefix = `${viewYear}-${pad2(viewMonth + 1)}`;
   const yearPrefix = `${viewYear}-`;
 
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+  const earliestAllISO = useMemo(() => {
+    let minDate: string | null = null;
+    for (const e of entries) {
+      if (!minDate || e.date < minDate) {
+        minDate = e.date;
+      }
+    }
+    return minDate;
+  }, [entries]);
+
   const monthStats = useMemo(() => {
     let total = 0;
     let count = 0;
+    let latestInMonthISO: string | null = null;
     const daysSet = new Set<string>();
     for (const e of entries) {
       if (e.date.startsWith(monthPrefix)) {
         total += e.amount;
         count += 1;
         daysSet.add(e.date);
+        if (!latestInMonthISO || e.date > latestInMonthISO) {
+          latestInMonthISO = e.date;
+        }
       }
     }
     const activeDays = daysSet.size;
     const avgPerOrder = count > 0 ? Math.round(total / count) : 0;
-    const avgPerDay = activeDays > 0 ? Math.round(total / activeDays) : 0;
-    return { total, count, activeDays, avgPerOrder, avgPerDay };
-  }, [entries, monthPrefix]);
+
+    const monthStartISO = `${viewYear}-${pad2(viewMonth + 1)}-01`;
+    const monthEndISO = `${viewYear}-${pad2(viewMonth + 1)}-${pad2(daysInMonth)}`;
+
+    let calendarDays = 0;
+    let periodStartISO = monthStartISO;
+
+    if (count > 0) {
+      periodStartISO =
+        earliestAllISO && earliestAllISO > monthStartISO
+          ? earliestAllISO
+          : monthStartISO;
+
+      let periodEndISO: string;
+      if (monthEndISO < todayISO) {
+        periodEndISO = monthEndISO;
+      } else if (monthStartISO <= todayISO) {
+        periodEndISO =
+          latestInMonthISO && latestInMonthISO > todayISO
+            ? latestInMonthISO
+            : todayISO;
+      } else {
+        periodEndISO = latestInMonthISO || monthStartISO;
+      }
+
+      if (periodEndISO < periodStartISO) {
+        periodEndISO = periodStartISO;
+      }
+      calendarDays = diffDaysInclusive(periodStartISO, periodEndISO);
+    }
+
+    const avgPerCalendarDay =
+      calendarDays > 0 ? Math.round(total / calendarDays) : 0;
+
+    return {
+      total,
+      count,
+      activeDays,
+      avgPerOrder,
+      calendarDays,
+      periodStartISO,
+      avgPerCalendarDay,
+    };
+  }, [
+    entries,
+    monthPrefix,
+    viewYear,
+    viewMonth,
+    daysInMonth,
+    earliestAllISO,
+    todayISO,
+  ]);
 
   const yearStats = useMemo(() => {
     let total = 0;
     let count = 0;
+    let latestInYearISO: string | null = null;
     for (const e of entries) {
       if (e.date.startsWith(yearPrefix)) {
         total += e.amount;
         count += 1;
+        if (!latestInYearISO || e.date > latestInYearISO) {
+          latestInYearISO = e.date;
+        }
       }
     }
-    return { total, count };
-  }, [entries, yearPrefix]);
 
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const yearStartISO = `${viewYear}-01-01`;
+    const yearEndISO = `${viewYear}-12-31`;
+    let calendarDays = 0;
+
+    if (count > 0) {
+      const periodStartISO =
+        earliestAllISO && earliestAllISO > yearStartISO
+          ? earliestAllISO
+          : yearStartISO;
+      let periodEndISO: string;
+      if (yearEndISO < todayISO) {
+        periodEndISO = yearEndISO;
+      } else if (yearStartISO <= todayISO) {
+        periodEndISO =
+          latestInYearISO && latestInYearISO > todayISO
+            ? latestInYearISO
+            : todayISO;
+      } else {
+        periodEndISO = latestInYearISO || yearStartISO;
+      }
+
+      if (periodEndISO < periodStartISO) {
+        periodEndISO = periodStartISO;
+      }
+      calendarDays = diffDaysInclusive(periodStartISO, periodEndISO);
+    }
+
+    const avgPerCalendarDay =
+      calendarDays > 0 ? Math.round(total / calendarDays) : 0;
+
+    return { total, count, calendarDays, avgPerCalendarDay };
+  }, [entries, yearPrefix, viewYear, earliestAllISO, todayISO]);
 
   // Calendar grid (Monday first: Mon=0 .. Sun=6)
   const calendarCells = useMemo(() => {
@@ -234,18 +344,23 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
             {monthStats.count} заказ. · {monthStats.activeDays} раб. дн.
+            {monthStats.calendarDays > 0
+              ? ` из ${monthStats.calendarDays} календ.`
+              : ''}
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-semibold text-slate-500">
-            Средний доход
+            В среднем в день (календарный)
           </div>
           <div className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-emerald-700 tabular-nums">
-            {formatMoney(monthStats.avgPerOrder)} лей
+            {formatMoney(monthStats.avgPerCalendarDay)} лей
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
-            За заказ · в день {formatMoney(monthStats.avgPerDay)} лей
+            {monthStats.calendarDays > 0
+              ? `За ${monthStats.calendarDays} календ. дн. (с ${formatDateRU(monthStats.periodStartISO).slice(0, 5)}) · заказ: ${formatMoney(monthStats.avgPerOrder)} лей`
+              : 'Заказов за этот месяц пока нет'}
           </div>
         </div>
 
@@ -257,7 +372,9 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             {formatMoney(yearStats.total)} лей
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
-            Всего {yearStats.count} записей за год
+            {yearStats.calendarDays > 0
+              ? `${yearStats.count} заказ. · в день: ${formatMoney(yearStats.avgPerCalendarDay)} лей (${yearStats.calendarDays} дн.)`
+              : 'Всего 0 записей за год'}
           </div>
         </div>
       </div>
