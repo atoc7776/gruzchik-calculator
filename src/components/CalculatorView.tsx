@@ -3,7 +3,6 @@ import {
   Calendar,
   Check,
   FileText,
-  Layers,
   Moon,
   Package,
   Piano,
@@ -652,7 +651,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                       : 'bg-slate-100 text-slate-900'
                   }`}
                 >
-                  <Layers className="h-5 w-5" />
+                  <RuberoidRollIcon className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-bold text-slate-900 truncate">
@@ -1193,3 +1192,20 @@ const PricePerUnitInput: React.FC<PricePerUnitInputProps> = ({
     </div>
   );
 };
+
+const RuberoidRollIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.85}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+  >
+    <circle cx="9.2" cy="14.8" r="6.5" />
+    <path d="M9.2 14.8a1.3 1.3 0 0 1 2.6 0 2.65 2.65 0 0 1-5.3 0 3.7 3.7 0 0 1 5.8-3" />
+    <path d="M4.6 10.2 10.1 4.7a6.5 6.5 0 0 1 9.2 9.2l-5.5 5.5" />
+  </svg>
+);
