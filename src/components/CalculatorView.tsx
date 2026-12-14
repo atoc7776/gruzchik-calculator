@@ -68,11 +68,22 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     : state.walkUpMinutes;
 
   const setWalkUpTotalMinutes = (rawMins: number) => {
-    const clamped = Math.max(0, Math.min(calc.billedMinutes, rawMins));
-    update({
-      walkUpSynced: false,
-      walkUpHours: Math.floor(clamped / 60),
-      walkUpMinutes: clamped % 60,
+    const clamped = Math.max(0, Math.min(24 * 60, rawMins));
+    onChange((prev) => {
+      const prevTotalMinutes = prev.hours * 60 + prev.minutes;
+      const expandMain = clamped > prevTotalMinutes;
+      return {
+        ...prev,
+        walkUpSynced: false,
+        walkUpHours: Math.floor(clamped / 60),
+        walkUpMinutes: clamped % 60,
+        ...(expandMain
+          ? {
+              hours: Math.floor(clamped / 60),
+              minutes: clamped % 60,
+            }
+          : {}),
+      };
     });
   };
 
@@ -114,16 +125,40 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       state.roofingEnabled ||
       state.materialsEnabled);
 
+  const isHourlyActive = state.hourlyEnabled && calc.hourlyTotal > 0;
+  const isHeavyActive =
+    state.heavyEnabled && calc.pianoTotal + calc.heavyItemsTotal > 0;
+  const isRoofingActive = state.roofingEnabled && calc.roofingTotal > 0;
+  const isMaterialsActive = state.materialsEnabled && calc.materialsTotal > 0;
+
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-44 lg:pb-10">
       <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
         {/* Left Column: Work Blocks */}
         <div className="space-y-4 lg:col-span-7">
           {/* Block A: Hourly & Walk-up */}
-          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              isHourlyActive
+                ? 'border-amber-300 bg-orange-50/45'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+                isHourlyActive
+                  ? 'border-amber-200/80 bg-orange-100/65'
+                  : 'border-slate-100'
+              }`}
+            >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    isHourlyActive
+                      ? 'bg-amber-200/75 text-amber-950'
+                      : 'bg-slate-100 text-slate-900'
+                  }`}
+                >
                   <Timer className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
@@ -236,7 +271,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </div>
 
                 {/* Walk-up toggle & fields */}
-                <div className="border-t border-slate-100 pt-3 space-y-3">
+                <div
+                  className={
+                    state.walkUpEnabled
+                      ? 'rounded-xl border border-amber-300 bg-orange-50/85 p-3 space-y-3'
+                      : 'border-t border-slate-100 pt-3 space-y-3'
+                  }
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-sm font-semibold text-slate-900">
@@ -283,7 +324,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                             )
                           }
                           min={0}
-                          max={Math.floor(calc.billedMinutes / 60)}
+                          max={24}
                           suffix="ч"
                           compact
                         />
@@ -303,7 +344,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                               </button>
                             )}
                           </div>
-                          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-1">
                             <button
                               type="button"
                               onClick={() =>
@@ -316,7 +357,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                 effectiveWalkUpMinutes === 0
                               }
                               aria-label="Уменьшить минуты пешком"
-                              className="h-11 w-11 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 shadow-xs border border-slate-200 text-lg font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35"
+                              className="h-11 w-11 flex shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-900 shadow-xs border border-slate-200 text-lg font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35"
                             >
                               −
                             </button>
@@ -348,7 +389,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                               disabled={
                                 effectiveWalkUpHours * 60 +
                                   effectiveWalkUpMinutes >=
-                                calc.billedMinutes
+                                24 * 60
                               }
                               aria-label="Увеличить минуты пешком"
                               className="h-11 w-11 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs text-lg font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35"
@@ -359,7 +400,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                      <div className="rounded-xl bg-white/90 border border-amber-200/70 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
                         <span>
                           {state.walkUpFloor <= 5 ? (
                             '1–5 этаж: доплата 0 лей'
@@ -391,10 +432,28 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           </section>
 
           {/* Block B: Piano & Heavy > 80kg */}
-          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              isHeavyActive
+                ? 'border-amber-300 bg-orange-50/45'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+                isHeavyActive
+                  ? 'border-amber-200/80 bg-orange-100/65'
+                  : 'border-slate-100'
+              }`}
+            >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    isHeavyActive
+                      ? 'bg-amber-200/75 text-amber-950'
+                      : 'bg-slate-100 text-slate-900'
+                  }`}
+                >
                   <Piano className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
@@ -423,7 +482,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             {state.heavyEnabled && (
               <div className="p-4 space-y-4">
                 {/* Piano sub-mode */}
-                <div className="space-y-3">
+                <div
+                  className={
+                    state.pianoEnabled
+                      ? 'rounded-xl border border-amber-300 bg-orange-50/85 p-3 space-y-3'
+                      : 'space-y-3'
+                  }
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-sm font-bold text-slate-900">
@@ -472,7 +537,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                         />
                       </div>
 
-                      <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                      <div className="rounded-xl bg-white/90 border border-amber-200/70 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
                         <span>
                           База {formatMoney(calc.pianoBaseTotal)} + этажность{' '}
                           {formatMoney(calc.pianoFloorsTotal)} ={' '}
@@ -514,7 +579,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                       {state.heavyItems.map((item, index) => (
                         <div
                           key={item.id}
-                          className="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5"
+                          className={`flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 transition-colors ${
+                            item.price > 0 ? 'bg-orange-50/90 -mx-4 px-4' : ''
+                          }`}
                         >
                           <input
                             type="text"
@@ -563,10 +630,28 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           </section>
 
           {/* Block В: Roofing (Ruberoid) */}
-          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              isRoofingActive
+                ? 'border-amber-300 bg-orange-50/45'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+                isRoofingActive
+                  ? 'border-amber-200/80 bg-orange-100/65'
+                  : 'border-slate-100'
+              }`}
+            >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    isRoofingActive
+                      ? 'bg-amber-200/75 text-amber-950'
+                      : 'bg-slate-100 text-slate-900'
+                  }`}
+                >
                   <Layers className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
@@ -650,10 +735,28 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           </section>
 
           {/* Block Г: Building Materials & Debris */}
-          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              isMaterialsActive
+                ? 'border-amber-300 bg-orange-50/45'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+                isMaterialsActive
+                  ? 'border-amber-200/80 bg-orange-100/65'
+                  : 'border-slate-100'
+              }`}
+            >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    isMaterialsActive
+                      ? 'bg-amber-200/75 text-amber-950'
+                      : 'bg-slate-100 text-slate-900'
+                  }`}
+                >
                   <Package className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
@@ -776,10 +879,22 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           )}
 
           {/* Block Д: Unified Multiplier (Night / Weekends & Holidays) */}
-          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              state.doubleRateEnabled
+                ? 'border-amber-300 bg-orange-50/80'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
             <div className="flex items-center justify-between gap-3 px-4 py-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    state.doubleRateEnabled
+                      ? 'bg-amber-200/75 text-amber-950'
+                      : 'bg-slate-100 text-slate-900'
+                  }`}
+                >
                   <Moon className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
@@ -793,7 +908,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {state.doubleRateEnabled && (
-                  <span className="font-mono text-sm font-bold text-amber-700 tabular-nums">
+                  <span className="font-mono text-sm font-bold text-amber-800 tabular-nums">
                     ×{tariffs.nightWeekendMultiplier}
                   </span>
                 )}
@@ -1014,7 +1129,11 @@ const MaterialRow: React.FC<MaterialRowProps> = ({
   extraControl,
 }) => {
   return (
-    <div className="py-3.5 space-y-2.5">
+    <div
+      className={`py-3.5 space-y-2.5 transition-colors ${
+        total > 0 ? 'bg-orange-50/90 -mx-4 px-4' : ''
+      }`}
+    >
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-sm font-bold text-slate-900">{title}</div>
