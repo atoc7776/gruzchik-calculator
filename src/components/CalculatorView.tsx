@@ -9,7 +9,6 @@ import {
   Piano,
   Plus,
   RotateCcw,
-  Sun,
   Timer,
   Trash2,
   Users,
@@ -703,7 +702,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
                 <MaterialRow
                   title="Мешки до 30 кг"
-                  subtitle="Смеси, штукатурка, лёгкий строймусор"
+                  subtitle="Смеси, штукатурка, лёгкий строймусор, кирпичи и т.д."
                   floor={state.materialsFloor}
                   price={state.bags30.price}
                   qty={state.bags30.qty}
@@ -733,6 +732,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
                 <MaterialRow
                   title="Листы гипсокартона"
+                  subtitle="Укажите итоговую цену за лист/этаж (с учётом сложности проноса)"
                   floor={state.materialsFloor}
                   price={state.drywall.price}
                   qty={state.drywall.qty}
@@ -743,80 +743,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   onQtyChange={(qty) =>
                     update({ drywall: { ...state.drywall, qty } })
                   }
-                  extraControl={
-                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 select-none">
-                      <input
-                        type="checkbox"
-                        checked={state.drywall.withScroll}
-                        onChange={(e) =>
-                          update({
-                            drywall: {
-                              ...state.drywall,
-                              withScroll: e.target.checked,
-                            },
-                          })
-                        }
-                        className="h-4 w-4 rounded border-slate-300 accent-slate-900"
-                      />
-                      <span className="text-xs font-semibold text-slate-700">
-                        С прокруткой
-                      </span>
-                    </label>
-                  }
                 />
-
-                <div className="py-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <input
-                      type="text"
-                      value={state.customMaterial.name}
-                      onChange={(e) =>
-                        update({
-                          customMaterial: {
-                            ...state.customMaterial,
-                            name: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Кирпичи / прочие материалы"
-                      className="h-9 flex-1 rounded-lg border border-slate-300 px-2.5 text-sm font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
-                    />
-                    <span className="font-mono text-sm font-bold text-slate-900 tabular-nums shrink-0">
-                      {formatMoney(calc.customMaterialTotal)} лей
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <PricePerUnitInput
-                      value={state.customMaterial.price}
-                      onChange={(price) =>
-                        update({
-                          customMaterial: { ...state.customMaterial, price },
-                        })
-                      }
-                    />
-                    <StepperInput
-                      value={state.customMaterial.qty}
-                      onChange={(qty) =>
-                        update({
-                          customMaterial: { ...state.customMaterial, qty },
-                        })
-                      }
-                      min={0}
-                      max={9999}
-                      suffix="шт"
-                      compact
-                    />
-                  </div>
-                  {calc.customMaterialTotal > 0 && (
-                    <div className="text-xs text-slate-500">
-                      {state.customMaterial.qty} шт. × {state.materialsFloor}{' '}
-                      эт. × {formatMoney(state.customMaterial.price)} лей ={' '}
-                      <strong className="text-slate-900">
-                        {formatMoney(calc.customMaterialTotal)} лей
-                      </strong>
-                    </div>
-                  )}
-                </div>
               </div>
             )}
           </section>
@@ -848,8 +775,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             </section>
           )}
 
-          {/* Block Д: Multipliers */}
-          <section className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
+          {/* Block Д: Unified Multiplier (Night / Weekends & Holidays) */}
+          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-4 py-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
@@ -857,40 +784,25 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </span>
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-slate-900">
-                    Ночное время (21:00 – 07:00)
+                    Тариф ×{tariffs.nightWeekendMultiplier} (ночь / выходной)
                   </div>
                   <div className="text-xs text-slate-500">
-                    Повышающий тариф ×{tariffs.nightWeekendMultiplier}
+                    Ночь (21:00–07:00), выходные и праздники
                   </div>
                 </div>
               </div>
-              <ToggleSwitch
-                checked={state.nightEnabled}
-                onChange={(val) => update({ nightEnabled: val })}
-                ariaLabel="Включить ночной тариф x2"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
-                  <Sun className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-slate-900">
-                    Выходной / праздничный день
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    В том числе воскресенье · тариф ×
-                    {tariffs.nightWeekendMultiplier}
-                  </div>
-                </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {state.doubleRateEnabled && (
+                  <span className="font-mono text-sm font-bold text-amber-700 tabular-nums">
+                    ×{tariffs.nightWeekendMultiplier}
+                  </span>
+                )}
+                <ToggleSwitch
+                  checked={state.doubleRateEnabled}
+                  onChange={(val) => update({ doubleRateEnabled: val })}
+                  ariaLabel="Включить повышенный тариф за ночь, выходные или праздники"
+                />
               </div>
-              <ToggleSwitch
-                checked={state.weekendEnabled}
-                onChange={(val) => update({ weekendEnabled: val })}
-                ariaLabel="Включить тариф выходного дня x2"
-              />
             </div>
           </section>
 

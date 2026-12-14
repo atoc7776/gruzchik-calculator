@@ -57,11 +57,9 @@ export function createInitialCalculatorState(
     materialsFloor: 5,
     bags30: { price: 0, qty: 0 },
     bags40: { price: 0, qty: 0 },
-    drywall: { price: 0, qty: 0, withScroll: false },
-    customMaterial: { name: 'Кирпичи / прочие материалы', price: 0, qty: 0 },
+    drywall: { price: 0, qty: 0 },
 
-    nightEnabled: false,
-    weekendEnabled: false,
+    doubleRateEnabled: false,
   };
 }
 
@@ -202,7 +200,6 @@ export function calculateOrder(
   let bags30Total = 0;
   let bags40Total = 0;
   let drywallTotal = 0;
-  let customMaterialTotal = 0;
   let materialsTotal = 0;
   let materialsPerLoader = 0;
 
@@ -217,18 +214,12 @@ export function calculateOrder(
     drywallTotal = Math.round(
       Math.max(0, state.drywall.qty) * mFloor * Math.max(0, state.drywall.price)
     );
-    customMaterialTotal = Math.round(
-      Math.max(0, state.customMaterial.qty) *
-        mFloor *
-        Math.max(0, state.customMaterial.price)
-    );
-    materialsTotal =
-      bags30Total + bags40Total + drywallTotal + customMaterialTotal;
+    materialsTotal = bags30Total + bags40Total + drywallTotal;
     materialsPerLoader = Math.round(materialsTotal / sharedLoadersCount);
   }
 
-  // Block Д: Multipliers (×2 once if either or both toggles are ON)
-  const multiplierActive = state.nightEnabled || state.weekendEnabled;
+  // Block Д: Multipliers (×2 for night, weekends, or holidays)
+  const multiplierActive = state.doubleRateEnabled;
   const multiplierValue = multiplierActive ? tariffs.nightWeekendMultiplier : 1;
 
   const subtotalOrder =
@@ -270,7 +261,6 @@ export function calculateOrder(
     bags30Total,
     bags40Total,
     drywallTotal,
-    customMaterialTotal,
     materialsTotal,
     materialsPerLoader,
     sharedLoadersCount,
@@ -393,13 +383,7 @@ export function formatEstimateText(
     }
     if (calc.drywallTotal > 0) {
       lines.push(
-        `   • Листы гипсокартона${state.drywall.withScroll ? ' (с прокруткой)' : ''}: ${state.drywall.qty} шт. × ${mFloor} эт. × ${formatMoney(state.drywall.price)} лей = ${formatMoney(calc.drywallTotal)} лей`
-      );
-    }
-    if (calc.customMaterialTotal > 0) {
-      const label = state.customMaterial.name.trim() || 'Дополнительная позиция';
-      lines.push(
-        `   • ${label}: ${state.customMaterial.qty} шт. × ${mFloor} эт. × ${formatMoney(state.customMaterial.price)} лей = ${formatMoney(calc.customMaterialTotal)} лей`
+        `   • Листы гипсокартона: ${state.drywall.qty} шт. × ${mFloor} эт. × ${formatMoney(state.drywall.price)} лей = ${formatMoney(calc.drywallTotal)} лей`
       );
     }
     sections.push({
@@ -408,13 +392,10 @@ export function formatEstimateText(
     });
   }
 
-  // 5. Повышающий коэффициент
+  // 5. Повышающий тариф
   if (calc.multiplierActive && calc.subtotalOrder > 0) {
-    const reasons: string[] = [];
-    if (state.nightEnabled) reasons.push('Ночь');
-    if (state.weekendEnabled) reasons.push('Выходной');
     sections.push({
-      title: `Повышающий коэффициент (${reasons.join(' / ')} ×${calc.multiplierValue}): применён`,
+      title: `Повышающий тариф (Ночь / Выходной ×${calc.multiplierValue}): применён`,
       lines: [],
     });
   }

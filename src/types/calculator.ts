@@ -55,12 +55,10 @@ export interface CalculatorState {
   materialsFloor: number;
   bags30: MaterialCounter;
   bags40: MaterialCounter;
-  drywall: MaterialCounter & { withScroll: boolean };
-  customMaterial: MaterialCounter & { name: string };
+  drywall: MaterialCounter;
 
   // Block Д: Multipliers
-  nightEnabled: boolean;
-  weekendEnabled: boolean;
+  doubleRateEnabled: boolean;
 }
 
 export interface CalculationResult {
@@ -98,7 +96,6 @@ export interface CalculationResult {
   bags30Total: number;
   bags40Total: number;
   drywallTotal: number;
-  customMaterialTotal: number;
   materialsTotal: number;
   materialsPerLoader: number;
 

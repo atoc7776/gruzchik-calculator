@@ -167,7 +167,7 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Выход на крышу (по умолч.), лей
+                Рубероид: подъём на крышу, лей
               </span>
               <NumericInput
                 value={draft.roofingDefaultRoofSurcharge}
@@ -180,7 +180,7 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1 sm:col-span-2">
               <span className="text-xs font-semibold text-slate-700">
-                Повышающий коэффициент (ночь / выходной)
+                Тариф ×2: ночь (21:00–07:00), выходные и праздники
               </span>
               <NumericInput
                 value={draft.nightWeekendMultiplier}

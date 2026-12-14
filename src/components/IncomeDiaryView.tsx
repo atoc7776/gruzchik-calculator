@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -13,10 +13,24 @@ import {
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
+  Download,
+  FileSpreadsheet,
   Plus,
+  Share2,
+  ShieldCheck,
   Trash2,
+  Upload,
 } from 'lucide-react';
-import { IncomeEntry } from '../types/calculator';
+import { IncomeEntry, TariffSettings } from '../types/calculator';
+import {
+  canShareBackupFile,
+  downloadBackupFile,
+  downloadIncomeCSV,
+  loadLastBackupDate,
+  ParsedBackup,
+  parseBackupText,
+  shareOrDownloadBackup,
+} from '../utils/backup';
 import {
   formatDateRU,
   formatMoney,
@@ -25,8 +39,15 @@ import {
 
 interface IncomeDiaryViewProps {
   entries: IncomeEntry[];
+  tariffs: TariffSettings;
   onAddEntry: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
   onDeleteEntry: (id: string) => void;
+  onImportBackup: (
+    entries: IncomeEntry[],
+    tariffs: TariffSettings | undefined,
+    mode: 'merge' | 'replace'
+  ) => void;
+  onNotify: (message: string) => void;
 }
 
 const MONTH_NAMES = [
@@ -79,8 +100,11 @@ function diffDaysInclusive(startISO: string, endISO: string): number {
 
 export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   entries,
+  tariffs,
   onAddEntry,
   onDeleteEntry,
+  onImportBackup,
+  onNotify,
 }) => {
   const todayISO = getTodayLocalISO();
   const [todayY, todayM] = todayISO.split('-').map(Number);
@@ -93,6 +117,17 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualAmount, setManualAmount] = useState('');
   const [manualSummary, setManualSummary] = useState('');
+
+  // Backup & Restore state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(() =>
+    loadLastBackupDate()
+  );
+  const [pendingRestore, setPendingRestore] = useState<ParsedBackup | null>(
+    null
+  );
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const supportsShareFile = useMemo(() => canShareBackupFile(), []);
 
   // Map date -> entries & totals
   const byDate = useMemo(() => {
@@ -780,6 +815,185 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
         </section>
       </div>
+
+      {/* Backup & Data Protection */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex items-start gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Резервная копия и перенос данных
+              </h3>
+              <p className="text-xs text-slate-500">
+                Чтобы не потерять записи при удалении приложения или смене
+                телефона, сохраните файл на устройство или отправьте себе в
+                Telegram / облако.
+              </p>
+            </div>
+          </div>
+          <div className="text-xs text-slate-500 whitespace-nowrap shrink-0">
+            Записей: <strong className="text-slate-900">{entries.length}</strong>{' '}
+            ·{' '}
+            {lastBackupAt
+              ? `Копия от ${formatDateRU(lastBackupAt.slice(0, 10))}`
+              : 'Копия ещё не делалась'}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {supportsShareFile && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await shareOrDownloadBackup(entries, tariffs);
+                  setLastBackupAt(res.timestamp);
+                  onNotify(
+                    res.shared
+                      ? 'Резервная копия отправлена'
+                      : 'Резервная копия скачана'
+                  );
+                } catch (err) {
+                  if ((err as Error)?.name !== 'AbortError') {
+                    const ts = downloadBackupFile(entries, tariffs);
+                    setLastBackupAt(ts);
+                    onNotify('Резервная копия скачана на устройство');
+                  }
+                }
+              }}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
+            >
+              <Share2 className="h-4 w-4 shrink-0" />
+              <span>Отправить в Telegram / диск</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const ts = downloadBackupFile(entries, tariffs);
+              setLastBackupAt(ts);
+              onNotify('Резервная копия сохранена в Загрузки');
+            }}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap ${
+              supportsShareFile
+                ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                : 'bg-slate-900 text-white hover:bg-slate-800'
+            }`}
+          >
+            <Download className="h-4 w-4 shrink-0" />
+            <span>Скачать копию (.json)</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={entries.length === 0}
+            onClick={() => {
+              downloadIncomeCSV(entries);
+              onNotify('Таблица CSV скачана');
+            }}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+          >
+            <FileSpreadsheet className="h-4 w-4 shrink-0" />
+            <span>Таблица Excel (.csv)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRestoreError(null);
+              fileInputRef.current?.click();
+            }}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 whitespace-nowrap"
+          >
+            <Upload className="h-4 w-4 shrink-0" />
+            <span>Восстановить из файла</span>
+          </button>
+        </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+              const text = await file.text();
+              const parsed = parseBackupText(text);
+              setPendingRestore(parsed);
+              setRestoreError(null);
+            } catch (err) {
+              setPendingRestore(null);
+              setRestoreError(
+                err instanceof Error
+                  ? err.message
+                  : 'Не удалось прочитать файл копии'
+              );
+            }
+          }}
+        />
+
+        {restoreError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+            {restoreError}
+          </div>
+        )}
+
+        {pendingRestore && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+            <div className="text-xs text-slate-700">
+              Найдено записей в файле:{' '}
+              <strong className="text-slate-900">
+                {pendingRestore.entries.length}
+              </strong>
+              {pendingRestore.tariffs ? ' · включая настройки тарифов' : ''}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onImportBackup(
+                    pendingRestore.entries,
+                    pendingRestore.tariffs,
+                    'merge'
+                  );
+                  setPendingRestore(null);
+                }}
+                className="min-h-[40px] rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Добавить к текущим
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onImportBackup(
+                    pendingRestore.entries,
+                    pendingRestore.tariffs,
+                    'replace'
+                  );
+                  setPendingRestore(null);
+                }}
+                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                Заменить всё
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                className="min-h-[40px] rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-900"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

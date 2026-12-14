@@ -18,8 +18,8 @@ export default defineConfig(() => {
         includeAssets: ['apple-touch-icon.png', 'pwa-192x192.png'],
         manifest: {
           id: '/',
-          name: 'Калькулятор и дневник грузчика',
-          short_name: 'Грузчик MDL',
+          name: 'Тяжелый подсчёт',
+          short_name: 'Тяж. подсчёт',
           description:
             'Калькулятор расчёта стоимости услуг грузчиков в молдавских леях (MDL), смета для клиента и личный дневник доходов.',
           theme_color: '#0f172a',

@@ -24,6 +24,8 @@ import {
   formatEstimateText,
   formatMoney,
 } from './utils/calculations';
+import { DEFAULT_TARIFFS } from './utils/calculations';
+import { requestPersistentStorage } from './utils/backup';
 import {
   loadIncomeEntries,
   loadTariffs,
@@ -62,6 +64,10 @@ export default function App() {
   useEffect(() => {
     saveIncomeEntries(incomeEntries);
   }, [incomeEntries]);
+
+  useEffect(() => {
+    requestPersistentStorage();
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -140,6 +146,31 @@ export default function App() {
     setIncomeEntries((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const handleImportBackup = (
+    importedEntries: IncomeEntry[],
+    importedTariffs: TariffSettings | undefined,
+    mode: 'merge' | 'replace'
+  ) => {
+    if (mode === 'replace') {
+      setIncomeEntries(importedEntries);
+      if (importedTariffs) {
+        setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
+      }
+      setToastMessage(`Восстановлено записей: ${importedEntries.length}`);
+      return;
+    }
+
+    setIncomeEntries((prev) => {
+      const existingIds = new Set(prev.map((e) => e.id));
+      const newOnes = importedEntries.filter((e) => !existingIds.has(e.id));
+      return [...newOnes, ...prev];
+    });
+    if (importedTariffs) {
+      setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
+    }
+    setToastMessage('Данные из копии добавлены');
+  };
+
   return (
     <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
       <OfflineIndicator />
@@ -149,7 +180,7 @@ export default function App() {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-3 sm:px-6">
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">
-              Калькулятор и дневник грузчика
+              Тяжелый подсчёт
             </h1>
           </div>
 
@@ -216,8 +247,11 @@ export default function App() {
         ) : (
           <IncomeDiaryView
             entries={incomeEntries}
+            tariffs={tariffs}
             onAddEntry={handleAddManualEntry}
             onDeleteEntry={handleDeleteEntry}
+            onImportBackup={handleImportBackup}
+            onNotify={(msg) => setToastMessage(msg)}
           />
         )}
       </main>
