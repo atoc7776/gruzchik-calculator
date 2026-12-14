@@ -15,7 +15,7 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
 }) => {
   const encoded = encodeURIComponent(estimateText);
   const viberHref = `viber://forward?text=${encoded}`;
-  const telegramHref = `https://t.me/share/url?url=&text=${encoded}`;
+  const telegramHref = `tg://msg_url?url=&text=${encoded}`;
   const whatsappHref = `https://wa.me/?text=${encoded}`;
 
   const handleDisabledClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -43,8 +43,6 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
 
         <a
           href={disabled ? undefined : telegramHref}
-          target={disabled ? undefined : '_blank'}
-          rel={disabled ? undefined : 'noopener noreferrer'}
           onClick={handleDisabledClick}
           aria-disabled={disabled}
           className={`${baseClass} border-[#229ED9]/30 bg-[#229ED9]/10 text-[#147EB3] hover:bg-[#229ED9]/20`}
@@ -87,8 +85,6 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
 
       <a
         href={disabled ? undefined : telegramHref}
-        target={disabled ? undefined : '_blank'}
-        rel={disabled ? undefined : 'noopener noreferrer'}
         onClick={handleDisabledClick}
         aria-disabled={disabled}
         aria-label="Отправить смету в Telegram"
