@@ -1,0 +1,668 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import { IncomeEntry } from '../types/calculator';
+import {
+  formatDateRU,
+  formatMoney,
+  getTodayLocalISO,
+} from '../utils/calculations';
+
+interface IncomeDiaryViewProps {
+  entries: IncomeEntry[];
+  onAddEntry: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
+  onDeleteEntry: (id: string) => void;
+}
+
+const MONTH_NAMES = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
+];
+
+const MONTH_SHORT = [
+  'Янв',
+  'Фев',
+  'Мар',
+  'Апр',
+  'Май',
+  'Июн',
+  'Июл',
+  'Авг',
+  'Сен',
+  'Окт',
+  'Ноя',
+  'Дек',
+];
+
+const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
+  entries,
+  onAddEntry,
+  onDeleteEntry,
+}) => {
+  const todayISO = getTodayLocalISO();
+  const [todayY, todayM] = todayISO.split('-').map(Number);
+
+  const [viewYear, setViewYear] = useState(todayY);
+  const [viewMonth, setViewMonth] = useState(todayM - 1); // 0-indexed
+  const [selectedDate, setSelectedDate] = useState(todayISO);
+
+  // Manual entry form
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [manualAmount, setManualAmount] = useState('');
+  const [manualSummary, setManualSummary] = useState('');
+
+  // Map date -> entries & totals
+  const byDate = useMemo(() => {
+    const map = new Map<string, { total: number; items: IncomeEntry[] }>();
+    for (const entry of entries) {
+      const existing = map.get(entry.date);
+      if (existing) {
+        existing.total += entry.amount;
+        existing.items.push(entry);
+      } else {
+        map.set(entry.date, { total: entry.amount, items: [entry] });
+      }
+    }
+    return map;
+  }, [entries]);
+
+  const monthPrefix = `${viewYear}-${pad2(viewMonth + 1)}`;
+  const yearPrefix = `${viewYear}-`;
+
+  const monthStats = useMemo(() => {
+    let total = 0;
+    let count = 0;
+    const daysSet = new Set<string>();
+    for (const e of entries) {
+      if (e.date.startsWith(monthPrefix)) {
+        total += e.amount;
+        count += 1;
+        daysSet.add(e.date);
+      }
+    }
+    const activeDays = daysSet.size;
+    const avgPerOrder = count > 0 ? Math.round(total / count) : 0;
+    const avgPerDay = activeDays > 0 ? Math.round(total / activeDays) : 0;
+    return { total, count, activeDays, avgPerOrder, avgPerDay };
+  }, [entries, monthPrefix]);
+
+  const yearStats = useMemo(() => {
+    let total = 0;
+    let count = 0;
+    for (const e of entries) {
+      if (e.date.startsWith(yearPrefix)) {
+        total += e.amount;
+        count += 1;
+      }
+    }
+    return { total, count };
+  }, [entries, yearPrefix]);
+
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+  // Calendar grid (Monday first: Mon=0 .. Sun=6)
+  const calendarCells = useMemo(() => {
+    const firstDayJS = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun..6=Sat
+    const leadingEmpty = (firstDayJS + 6) % 7;
+    const cells: Array<{ day: number | null; iso: string | null }> = [];
+    for (let i = 0; i < leadingEmpty; i++) {
+      cells.push({ day: null, iso: null });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({
+        day: d,
+        iso: `${viewYear}-${pad2(viewMonth + 1)}-${pad2(d)}`,
+      });
+    }
+    return cells;
+  }, [viewYear, viewMonth, daysInMonth]);
+
+  // Daily chart data for selected month
+  const dailyChartData = useMemo(() => {
+    const data = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${viewYear}-${pad2(viewMonth + 1)}-${pad2(d)}`;
+      const dayTotal = byDate.get(iso)?.total ?? 0;
+      data.push({
+        day: String(d),
+        iso,
+        amount: dayTotal,
+      });
+    }
+    return data;
+  }, [daysInMonth, viewYear, viewMonth, byDate]);
+
+  // Monthly chart data for selected year (12 months)
+  const monthlyChartData = useMemo(() => {
+    const sums = new Array<number>(12).fill(0);
+    for (const e of entries) {
+      if (e.date.startsWith(yearPrefix)) {
+        const monthIdx = parseInt(e.date.slice(5, 7), 10) - 1;
+        if (monthIdx >= 0 && monthIdx < 12) {
+          sums[monthIdx] += e.amount;
+        }
+      }
+    }
+    return MONTH_SHORT.map((name, idx) => ({
+      name,
+      monthIndex: idx,
+      amount: sums[idx],
+    }));
+  }, [entries, yearPrefix]);
+
+  const selectedDayInfo = byDate.get(selectedDate) ?? { total: 0, items: [] };
+
+  const handlePrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const handleGoToday = () => {
+    setViewYear(todayY);
+    setViewMonth(todayM - 1);
+    setSelectedDate(todayISO);
+  };
+
+  const handleManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Math.round(parseFloat(manualAmount) || 0);
+    if (amt <= 0) return;
+    onAddEntry({
+      date: selectedDate,
+      amount: amt,
+      summary: manualSummary.trim() || 'Запись вручную',
+    });
+    setManualAmount('');
+    setManualSummary('');
+    setShowManualForm(false);
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-24 lg:pb-12 space-y-5">
+      {/* Top KPI Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="text-xs font-semibold text-slate-500">
+            {MONTH_NAMES[viewMonth]} {viewYear}
+          </div>
+          <div className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">
+            {formatMoney(monthStats.total)} лей
+          </div>
+          <div className="mt-1.5 text-xs text-slate-500">
+            {monthStats.count} заказ. · {monthStats.activeDays} раб. дн.
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="text-xs font-semibold text-slate-500">
+            Средний доход
+          </div>
+          <div className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-emerald-700 tabular-nums">
+            {formatMoney(monthStats.avgPerOrder)} лей
+          </div>
+          <div className="mt-1.5 text-xs text-slate-500">
+            За заказ · в день {formatMoney(monthStats.avgPerDay)} лей
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="text-xs font-semibold text-slate-500">
+            Итого за {viewYear} год
+          </div>
+          <div className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">
+            {formatMoney(yearStats.total)} лей
+          </div>
+          <div className="mt-1.5 text-xs text-slate-500">
+            Всего {yearStats.count} записей за год
+          </div>
+        </div>
+      </div>
+
+      {/* Calendar + Selected Day Details */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Calendar Card */}
+        <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2 pb-4">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrevMonth}
+                aria-label="Предыдущий месяц"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <h2 className="min-w-[140px] text-center text-base font-bold text-slate-900">
+                {MONTH_NAMES[viewMonth]} {viewYear}
+              </h2>
+              <button
+                type="button"
+                onClick={handleNextMonth}
+                aria-label="Следующий месяц"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoToday}
+              className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              Сегодня
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-400 pb-2">
+            {WEEKDAYS.map((wd) => (
+              <div key={wd}>{wd}</div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {calendarCells.map((cell, idx) => {
+              if (!cell.day || !cell.iso) {
+                return <div key={`empty-${idx}`} className="h-14 sm:h-16" />;
+              }
+
+              const dayData = byDate.get(cell.iso);
+              const isSelected = cell.iso === selectedDate;
+              const isToday = cell.iso === todayISO;
+              const hasIncome = !!dayData && dayData.total > 0;
+
+              return (
+                <button
+                  key={cell.iso}
+                  type="button"
+                  onClick={() => setSelectedDate(cell.iso!)}
+                  className={`flex h-14 sm:h-16 flex-col items-center justify-between rounded-xl p-1.5 transition-colors ${
+                    isSelected
+                      ? 'bg-slate-900 text-white'
+                      : hasIncome
+                        ? 'bg-emerald-50 text-slate-900 hover:bg-emerald-100/80'
+                        : 'bg-slate-50/60 text-slate-700 hover:bg-slate-100'
+                  } ${isToday && !isSelected ? 'ring-1 ring-amber-600' : ''}`}
+                >
+                  <span
+                    className={`text-xs font-bold ${
+                      isSelected
+                        ? 'text-white'
+                        : isToday
+                          ? 'text-amber-700'
+                          : 'text-slate-700'
+                    }`}
+                  >
+                    {cell.day}
+                  </span>
+
+                  {hasIncome ? (
+                    <span
+                      className={`font-mono text-[10px] sm:text-[11px] font-bold tabular-nums leading-none truncate max-w-full ${
+                        isSelected ? 'text-emerald-300' : 'text-emerald-800'
+                      }`}
+                    >
+                      {formatMoney(dayData.total)}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-transparent select-none">
+                      0
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Selected Day Details */}
+        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <CalendarIcon className="h-4 w-4 text-slate-500 shrink-0" />
+              <h3 className="text-base font-bold text-slate-900 truncate">
+                {formatDateRU(selectedDate)}
+              </h3>
+            </div>
+            <span className="font-mono text-base font-extrabold text-emerald-700 tabular-nums shrink-0">
+              {formatMoney(selectedDayInfo.total)} лей
+            </span>
+          </div>
+
+          {selectedDayInfo.items.length === 0 ? (
+            <div className="py-6 text-center text-sm text-slate-500">
+              За этот день пока нет записей о доходе.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {selectedDayInfo.items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900 break-words">
+                      {item.summary}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {item.orderTotal
+                        ? `Заказ целиком: ${formatMoney(item.orderTotal)} лей`
+                        : 'Добавлено вручную'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                      +{formatMoney(item.amount)} лей
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteEntry(item.id)}
+                      aria-label="Удалить запись"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!showManualForm ? (
+            <button
+              type="button"
+              onClick={() => setShowManualForm(true)}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Добавить запись вручную</span>
+            </button>
+          ) : (
+            <form
+              onSubmit={handleManualSubmit}
+              className="space-y-2.5 border-t border-slate-100 pt-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  required
+                  value={manualAmount}
+                  onChange={(e) => setManualAmount(e.target.value)}
+                  placeholder="Сумма, лей"
+                  className="h-11 rounded-xl border border-slate-300 px-3 font-mono text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={manualSummary}
+                  onChange={(e) => setManualSummary(e.target.value)}
+                  placeholder="Комментарий (напр. Переезд)"
+                  className="h-11 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  className="min-h-[44px] flex-1 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                >
+                  Сохранить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowManualForm(false)}
+                  className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Отмена
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      </div>
+
+      {/* Recharts Bar Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Daily Chart */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2 pb-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Доход по дням месяца
+              </h3>
+              <p className="text-xs text-slate-500">
+                {MONTH_NAMES[viewMonth]} {viewYear} · нажмите на столбец для
+                выбора дня
+              </p>
+            </div>
+            <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+              {formatMoney(monthStats.total)} лей
+            </span>
+          </div>
+
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={dailyChartData}
+                margin={{ top: 8, right: 4, left: -12, bottom: 0 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="#E2E8F0"
+                />
+                <XAxis
+                  dataKey="day"
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tickLine={false}
+                  axisLine={{ stroke: '#E2E8F0' }}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={48}
+                />
+                <Tooltip
+                  cursor={{ fill: '#F1F5F9' }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const row = payload[0].payload as {
+                      iso: string;
+                      amount: number;
+                    };
+                    return (
+                      <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md text-xs">
+                        <div className="font-semibold text-slate-600">
+                          {formatDateRU(row.iso)}
+                        </div>
+                        <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                          {formatMoney(row.amount)} лей
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar
+                  dataKey="amount"
+                  radius={[4, 4, 0, 0]}
+                  onClick={(_data, index) => {
+                    const target = dailyChartData[index];
+                    if (target?.iso) {
+                      setSelectedDate(target.iso);
+                    }
+                  }}
+                  className="cursor-pointer"
+                >
+                  {dailyChartData.map((entry) => (
+                    <Cell
+                      key={entry.iso}
+                      fill={
+                        entry.iso === selectedDate
+                          ? '#0F172A'
+                          : entry.amount > 0
+                            ? '#047857'
+                            : '#E2E8F0'
+                      }
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        {/* 12 Months Chart */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2 pb-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Доход по 12 месяцам года
+              </h3>
+              <p className="text-xs text-slate-500">
+                Сравнение заработка за {viewYear} год
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setViewYear((y) => y - 1)}
+                aria-label="Предыдущий год"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[48px] text-center font-mono text-sm font-bold text-slate-900">
+                {viewYear}
+              </span>
+              <button
+                type="button"
+                onClick={() => setViewYear((y) => y + 1)}
+                aria-label="Следующий год"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={monthlyChartData}
+                margin={{ top: 8, right: 4, left: -12, bottom: 0 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="#E2E8F0"
+                />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tickLine={false}
+                  axisLine={{ stroke: '#E2E8F0' }}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={48}
+                />
+                <Tooltip
+                  cursor={{ fill: '#F1F5F9' }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const row = payload[0].payload as {
+                      monthIndex: number;
+                      amount: number;
+                    };
+                    return (
+                      <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md text-xs">
+                        <div className="font-semibold text-slate-600">
+                          {MONTH_NAMES[row.monthIndex]} {viewYear}
+                        </div>
+                        <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                          {formatMoney(row.amount)} лей
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar
+                  dataKey="amount"
+                  radius={[4, 4, 0, 0]}
+                  onClick={(_data, index) => {
+                    const target = monthlyChartData[index];
+                    if (typeof target?.monthIndex === 'number') {
+                      setViewMonth(target.monthIndex);
+                    }
+                  }}
+                  className="cursor-pointer"
+                >
+                  {monthlyChartData.map((entry) => (
+                    <Cell
+                      key={entry.name}
+                      fill={
+                        entry.monthIndex === viewMonth
+                          ? '#D97706'
+                          : entry.amount > 0
+                            ? '#0F172A'
+                            : '#E2E8F0'
+                      }
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

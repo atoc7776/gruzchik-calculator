@@ -1,0 +1,1164 @@
+import React from 'react';
+import {
+  Calendar,
+  Check,
+  FileText,
+  Layers,
+  Moon,
+  Package,
+  Piano,
+  Plus,
+  RotateCcw,
+  Sun,
+  Timer,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import {
+  CalculationResult,
+  CalculatorState,
+  TariffSettings,
+} from '../types/calculator';
+import { formatDuration, formatMoney } from '../utils/calculations';
+import { NumericInput } from './NumericInput';
+import { StepperInput } from './StepperInput';
+import { ToggleSwitch } from './ToggleSwitch';
+
+interface CalculatorViewProps {
+  state: CalculatorState;
+  calc: CalculationResult;
+  tariffs: TariffSettings;
+  onChange: React.Dispatch<React.SetStateAction<CalculatorState>>;
+  onReset: () => void;
+  onOpenEstimate: () => void;
+  onSaveToIncome: () => void;
+}
+
+export const CalculatorView: React.FC<CalculatorViewProps> = ({
+  state,
+  calc,
+  tariffs,
+  onChange,
+  onReset,
+  onOpenEstimate,
+  onSaveToIncome,
+}) => {
+  const update = (patch: Partial<CalculatorState>) => {
+    onChange((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleMinutesStep = (nextMinutes: number) => {
+    if (nextMinutes >= 60) {
+      update({ hours: Math.min(24, state.hours + 1), minutes: 0 });
+    } else if (nextMinutes < 0) {
+      if (state.hours > 0) {
+        update({ hours: state.hours - 1, minutes: 55 });
+      } else {
+        update({ minutes: 0 });
+      }
+    } else {
+      update({ minutes: nextMinutes });
+    }
+  };
+
+  const effectiveWalkUpHours = state.walkUpSynced
+    ? Math.floor(calc.billedMinutes / 60)
+    : state.walkUpHours;
+  const effectiveWalkUpMinutes = state.walkUpSynced
+    ? calc.billedMinutes % 60
+    : state.walkUpMinutes;
+
+  const setWalkUpTotalMinutes = (rawMins: number) => {
+    const clamped = Math.max(0, Math.min(calc.billedMinutes, rawMins));
+    update({
+      walkUpSynced: false,
+      walkUpHours: Math.floor(clamped / 60),
+      walkUpMinutes: clamped % 60,
+    });
+  };
+
+  const handleWalkUpMinutesStep = (nextMin: number) => {
+    const currentTotal = effectiveWalkUpHours * 60 + effectiveWalkUpMinutes;
+    const diff = nextMin - effectiveWalkUpMinutes;
+    setWalkUpTotalMinutes(currentTotal + diff);
+  };
+
+  const handleAddHeavyItem = () => {
+    const newItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: '',
+      price: 0,
+    };
+    update({ heavyItems: [...state.heavyItems, newItem] });
+  };
+
+  const handleUpdateHeavyItem = (
+    id: string,
+    patch: Partial<{ title: string; price: number }>
+  ) => {
+    update({
+      heavyItems: state.heavyItems.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    });
+  };
+
+  const handleRemoveHeavyItem = (id: string) => {
+    update({
+      heavyItems: state.heavyItems.filter((item) => item.id !== id),
+    });
+  };
+
+  const showSharedLoadersControl =
+    !state.hourlyEnabled &&
+    ((state.heavyEnabled && state.heavyItems.length > 0) ||
+      state.roofingEnabled ||
+      state.materialsEnabled);
+
+  return (
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-44 lg:pb-10">
+      <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+        {/* Left Column: Work Blocks */}
+        <div className="space-y-4 lg:col-span-7">
+          {/* Block A: Hourly & Walk-up */}
+          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                  <Timer className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-slate-900 truncate">
+                    Почасовая работа
+                  </h2>
+                  <p className="text-xs text-slate-500 truncate">
+                    {tariffs.firstHourRate} лей 1-й час ·{' '}
+                    {tariffs.subsequentHourRate} лей/ч далее
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {state.hourlyEnabled && (
+                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    {formatMoney(calc.hourlyTotal)} лей
+                  </span>
+                )}
+                <ToggleSwitch
+                  checked={state.hourlyEnabled}
+                  onChange={(val) => update({ hourlyEnabled: val })}
+                  ariaLabel="Включить почасовую работу"
+                />
+              </div>
+            </div>
+
+            {state.hourlyEnabled && (
+              <div className="p-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <StepperInput
+                    label="Грузчиков"
+                    value={state.loadersCount}
+                    onChange={(v) => update({ loadersCount: v })}
+                    min={1}
+                    max={20}
+                    suffix="чел."
+                  />
+                  <StepperInput
+                    label="Часы"
+                    value={state.hours}
+                    onChange={(v) => update({ hours: v })}
+                    min={0}
+                    max={24}
+                    suffix="ч"
+                  />
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-semibold text-slate-600">
+                      Минуты (шаг 5)
+                    </span>
+                    <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                      <button
+                        type="button"
+                        onClick={() => handleMinutesStep(state.minutes - 5)}
+                        disabled={state.hours === 0 && state.minutes === 0}
+                        aria-label="Уменьшить минуты"
+                        className="h-12 w-12 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 shadow-xs border border-slate-200 text-xl font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35 hover:bg-slate-100"
+                      >
+                        −
+                      </button>
+                      <div className="flex flex-1 items-center justify-center gap-1 px-2 min-w-[56px]">
+                        <NumericInput
+                          value={state.minutes}
+                          onChange={(val) => update({ minutes: val })}
+                          min={0}
+                          max={59}
+                          placeholder="0"
+                          ariaLabel="Минуты"
+                          className="w-12 bg-transparent text-center font-mono text-lg font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none"
+                        />
+                        <span className="text-xs font-semibold text-slate-500">
+                          мин
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleMinutesStep(state.minutes + 5)}
+                        aria-label="Увеличить минуты"
+                        className="h-12 w-12 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs text-xl font-bold transition-transform duration-100 active:scale-95 hover:bg-slate-800"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live rounding summary in hours and minutes */}
+                <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                  {calc.rawTotalMinutes === 0 ? (
+                    <span>Укажите время работы (минимум 1 час)</span>
+                  ) : calc.rawTotalMinutes <= 60 ? (
+                    <span>
+                      Минималка 1 час ·{' '}
+                      <strong className="text-slate-900">
+                        {formatMoney(tariffs.firstHourRate)} лей/чел.
+                      </strong>
+                    </span>
+                  ) : (
+                    <span>
+                      К оплате:{' '}
+                      <strong className="text-slate-900">
+                        {formatDuration(calc.billedMinutes)}
+                      </strong>{' '}
+                      (1-й час + {formatDuration(calc.subsequentMinutes)} по{' '}
+                      {formatMoney(tariffs.subsequentHourRate)} лей/ч)
+                    </span>
+                  )}
+                  <span className="font-mono font-bold text-slate-900 tabular-nums">
+                    {formatMoney(calc.hourlyPerLoader)} лей/чел.
+                  </span>
+                </div>
+
+                {/* Walk-up toggle & fields */}
+                <div className="border-t border-slate-100 pt-3 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">
+                        Работа пешком без лифта выше 5-го этажа
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        С 6-го этажа +{tariffs.extraFloorRate} лей за этаж/час
+                        на грузчика
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={state.walkUpEnabled}
+                      onChange={(val) =>
+                        update({
+                          walkUpEnabled: val,
+                          walkUpSynced: true,
+                        })
+                      }
+                      ariaLabel="Включить доплату за этажность без лифта"
+                    />
+                  </div>
+
+                  {state.walkUpEnabled && (
+                    <div className="space-y-3 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <StepperInput
+                            label="Этаж"
+                            value={state.walkUpFloor}
+                            onChange={(v) => update({ walkUpFloor: v })}
+                            min={1}
+                            max={30}
+                            suffix="эт."
+                            compact
+                          />
+                        </div>
+
+                        <StepperInput
+                          label="Пешком (часы)"
+                          value={effectiveWalkUpHours}
+                          onChange={(h) =>
+                            setWalkUpTotalMinutes(
+                              h * 60 + effectiveWalkUpMinutes
+                            )
+                          }
+                          min={0}
+                          max={Math.floor(calc.billedMinutes / 60)}
+                          suffix="ч"
+                          compact
+                        />
+
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-slate-600">
+                              Пешком (минуты)
+                            </span>
+                            {!state.walkUpSynced && (
+                              <button
+                                type="button"
+                                onClick={() => update({ walkUpSynced: true })}
+                                className="text-xs font-semibold text-amber-700 hover:underline"
+                              >
+                                Весь заказ
+                              </button>
+                            )}
+                          </div>
+                          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleWalkUpMinutesStep(
+                                  effectiveWalkUpMinutes - 5
+                                )
+                              }
+                              disabled={
+                                effectiveWalkUpHours === 0 &&
+                                effectiveWalkUpMinutes === 0
+                              }
+                              aria-label="Уменьшить минуты пешком"
+                              className="h-11 w-11 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 shadow-xs border border-slate-200 text-lg font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35"
+                            >
+                              −
+                            </button>
+                            <div className="flex flex-1 items-center justify-center gap-1 px-2 min-w-[56px]">
+                              <NumericInput
+                                value={effectiveWalkUpMinutes}
+                                onChange={(m) =>
+                                  setWalkUpTotalMinutes(
+                                    effectiveWalkUpHours * 60 + m
+                                  )
+                                }
+                                min={0}
+                                max={59}
+                                placeholder="0"
+                                ariaLabel="Минуты пешком"
+                                className="w-12 bg-transparent text-center font-mono text-base font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none"
+                              />
+                              <span className="text-xs font-semibold text-slate-500">
+                                мин
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleWalkUpMinutesStep(
+                                  effectiveWalkUpMinutes + 5
+                                )
+                              }
+                              disabled={
+                                effectiveWalkUpHours * 60 +
+                                  effectiveWalkUpMinutes >=
+                                calc.billedMinutes
+                              }
+                              aria-label="Увеличить минуты пешком"
+                              className="h-11 w-11 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs text-lg font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {state.walkUpFloor <= 5 ? (
+                            '1–5 этаж: доплата 0 лей'
+                          ) : (
+                            <>
+                              {calc.elevatorMinutes > 0
+                                ? `${formatDuration(calc.elevatorMinutes)} на лифте + `
+                                : ''}
+                              <strong className="text-slate-900">
+                                {formatDuration(calc.walkUpBilledMinutes)} пешком
+                              </strong>{' '}
+                              на {state.walkUpFloor}-й этаж
+                              {calc.walkUpRawMinutes !==
+                              calc.walkUpBilledMinutes
+                                ? ` (округл. с ${formatDuration(calc.walkUpRawMinutes)})`
+                                : ''}
+                            </>
+                          )}
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 tabular-nums">
+                          +{formatMoney(calc.walkUpTotal)} лей
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Block B: Piano & Heavy > 80kg */}
+          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                  <Piano className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-slate-900 truncate">
+                    Пианино и тяжёлые грузы (&gt;80 кг)
+                  </h2>
+                  <p className="text-xs text-slate-500 truncate">
+                    Пианино, сейфы, холодильники, сборка
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {state.heavyEnabled && (
+                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    {formatMoney(calc.pianoTotal + calc.heavyItemsTotal)} лей
+                  </span>
+                )}
+                <ToggleSwitch
+                  checked={state.heavyEnabled}
+                  onChange={(val) => update({ heavyEnabled: val })}
+                  ariaLabel="Включить пианино и тяжёлые грузы"
+                />
+              </div>
+            </div>
+
+            {state.heavyEnabled && (
+              <div className="p-4 space-y-4">
+                {/* Piano sub-mode */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-bold text-slate-900">
+                        Режим «Пианино»
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        База {tariffs.pianoBaseRate} лей/место ·{' '}
+                        {tariffs.pianoFloorRate} лей за этаж
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={state.pianoEnabled}
+                      onChange={(val) => update({ pianoEnabled: val })}
+                      ariaLabel="Включить режим пианино"
+                    />
+                  </div>
+
+                  {state.pianoEnabled && (
+                    <div className="space-y-3 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <StepperInput
+                          label="Норматив (мест)"
+                          value={state.pianoNorm}
+                          onChange={(v) => update({ pianoNorm: v })}
+                          min={1}
+                          max={10}
+                          compact
+                        />
+                        <StepperInput
+                          label="Факт. грузчиков"
+                          value={state.pianoActualLoaders}
+                          onChange={(v) => update({ pianoActualLoaders: v })}
+                          min={1}
+                          max={6}
+                          suffix="чел."
+                          compact
+                        />
+                        <StepperInput
+                          label="Сумма этажей (всего)"
+                          value={state.pianoTotalFloors}
+                          onChange={(v) => update({ pianoTotalFloors: v })}
+                          min={0}
+                          max={60}
+                          suffix="эт."
+                          compact
+                        />
+                      </div>
+
+                      <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          База {formatMoney(calc.pianoBaseTotal)} + этажность{' '}
+                          {formatMoney(calc.pianoFloorsTotal)} ={' '}
+                          <strong className="text-slate-900">
+                            {formatMoney(calc.pianoTotal)} лей
+                          </strong>
+                        </span>
+                        <span className="font-mono font-bold text-amber-800 tabular-nums">
+                          Доля 1 чел.: {formatMoney(calc.pianoPerLoader)} лей
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Heavy items / assembly */}
+                <div className="border-t border-slate-100 pt-3 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">
+                        Договорные позиции
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        Сейфы, холодильники &gt;80 кг, сборка/разборка
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddHeavyItem}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>Добавить позицию</span>
+                    </button>
+                  </div>
+
+                  {state.heavyItems.length > 0 && (
+                    <div className="divide-y divide-slate-100 border-t border-slate-100">
+                      {state.heavyItems.map((item, index) => (
+                        <div
+                          key={item.id}
+                          className="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5"
+                        >
+                          <input
+                            type="text"
+                            value={item.title}
+                            onChange={(e) =>
+                              handleUpdateHeavyItem(item.id, {
+                                title: e.target.value,
+                              })
+                            }
+                            placeholder={`Позиция ${index + 1} (напр., Сейф 120 кг)`}
+                            className="h-11 flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                          />
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-1 sm:w-36 sm:flex-none">
+                              <NumericInput
+                                value={item.price}
+                                onChange={(price) =>
+                                  handleUpdateHeavyItem(item.id, { price })
+                                }
+                                min={0}
+                                emptyWhenZero
+                                placeholder="Сумма"
+                                ariaLabel="Сумма за позицию"
+                                className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                              />
+                              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                                лей
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveHeavyItem(item.id)}
+                              aria-label="Удалить позицию"
+                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Block В: Roofing (Ruberoid) */}
+          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                  <Layers className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-slate-900 truncate">
+                    Рубероид
+                  </h2>
+                  <p className="text-xs text-slate-500 truncate">
+                    {tariffs.roofingPerRollFloorRate} лей за этаж за 1 рулон (с
+                    1-го этажа)
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {state.roofingEnabled && (
+                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    {formatMoney(calc.roofingTotal)} лей
+                  </span>
+                )}
+                <ToggleSwitch
+                  checked={state.roofingEnabled}
+                  onChange={(val) => update({ roofingEnabled: val })}
+                  ariaLabel="Включить расчёт рубероида"
+                />
+              </div>
+            </div>
+
+            {state.roofingEnabled && (
+              <div className="p-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <StepperInput
+                    label="Количество рулонов"
+                    value={state.rollsCount}
+                    onChange={(v) => update({ rollsCount: v })}
+                    min={0}
+                    max={500}
+                    suffix="рул."
+                  />
+                  <StepperInput
+                    label="Этаж подъёма"
+                    value={state.roofingFloor}
+                    onChange={(v) => update({ roofingFloor: v })}
+                    min={1}
+                    max={30}
+                    suffix="эт."
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 select-none">
+                    <input
+                      type="checkbox"
+                      checked={state.roofAccessEnabled}
+                      onChange={(e) =>
+                        update({ roofAccessEnabled: e.target.checked })
+                      }
+                      className="h-5 w-5 rounded border-slate-300 accent-slate-900"
+                    />
+                    <span className="text-sm font-semibold text-slate-800">
+                      Выход и подъём на крышу
+                    </span>
+                  </label>
+
+                  {state.roofAccessEnabled && (
+                    <div className="relative w-36">
+                      <NumericInput
+                        value={state.roofAccessFee}
+                        onChange={(fee) => update({ roofAccessFee: fee })}
+                        min={0}
+                        placeholder="0"
+                        ariaLabel="Надбавка за выход на крышу"
+                        className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                      />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                        лей
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Block Г: Building Materials & Debris */}
+          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                  <Package className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-slate-900 truncate">
+                    Стройматериалы и мусор
+                  </h2>
+                  <p className="text-xs text-slate-500 truncate">
+                    Шт. × этаж × цена за 1 этаж
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {state.materialsEnabled && (
+                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    {formatMoney(calc.materialsTotal)} лей
+                  </span>
+                )}
+                <ToggleSwitch
+                  checked={state.materialsEnabled}
+                  onChange={(val) => update({ materialsEnabled: val })}
+                  ariaLabel="Включить стройматериалы и вынос мусора"
+                />
+              </div>
+            </div>
+
+            {state.materialsEnabled && (
+              <div className="divide-y divide-slate-100 px-4">
+                <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">
+                      Этаж подъёма / спуска
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      Считаются все этажи (для лифта или 1-го этажа ставьте 1)
+                    </div>
+                  </div>
+                  <StepperInput
+                    value={state.materialsFloor}
+                    onChange={(v) => update({ materialsFloor: v })}
+                    min={1}
+                    max={30}
+                    suffix="эт."
+                    compact
+                  />
+                </div>
+
+                <MaterialRow
+                  title="Мешки до 30 кг"
+                  subtitle="Смеси, штукатурка, лёгкий строймусор"
+                  floor={state.materialsFloor}
+                  price={state.bags30.price}
+                  qty={state.bags30.qty}
+                  total={calc.bags30Total}
+                  onPriceChange={(price) =>
+                    update({ bags30: { ...state.bags30, price } })
+                  }
+                  onQtyChange={(qty) =>
+                    update({ bags30: { ...state.bags30, qty } })
+                  }
+                />
+
+                <MaterialRow
+                  title="Мешки от 40 кг и выше"
+                  subtitle="Цемент, тяжёлый мусор"
+                  floor={state.materialsFloor}
+                  price={state.bags40.price}
+                  qty={state.bags40.qty}
+                  total={calc.bags40Total}
+                  onPriceChange={(price) =>
+                    update({ bags40: { ...state.bags40, price } })
+                  }
+                  onQtyChange={(qty) =>
+                    update({ bags40: { ...state.bags40, qty } })
+                  }
+                />
+
+                <MaterialRow
+                  title="Листы гипсокартона"
+                  floor={state.materialsFloor}
+                  price={state.drywall.price}
+                  qty={state.drywall.qty}
+                  total={calc.drywallTotal}
+                  onPriceChange={(price) =>
+                    update({ drywall: { ...state.drywall, price } })
+                  }
+                  onQtyChange={(qty) =>
+                    update({ drywall: { ...state.drywall, qty } })
+                  }
+                  extraControl={
+                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 select-none">
+                      <input
+                        type="checkbox"
+                        checked={state.drywall.withScroll}
+                        onChange={(e) =>
+                          update({
+                            drywall: {
+                              ...state.drywall,
+                              withScroll: e.target.checked,
+                            },
+                          })
+                        }
+                        className="h-4 w-4 rounded border-slate-300 accent-slate-900"
+                      />
+                      <span className="text-xs font-semibold text-slate-700">
+                        С прокруткой
+                      </span>
+                    </label>
+                  }
+                />
+
+                <div className="py-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      value={state.customMaterial.name}
+                      onChange={(e) =>
+                        update({
+                          customMaterial: {
+                            ...state.customMaterial,
+                            name: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Кирпичи / прочие материалы"
+                      className="h-9 flex-1 rounded-lg border border-slate-300 px-2.5 text-sm font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                    <span className="font-mono text-sm font-bold text-slate-900 tabular-nums shrink-0">
+                      {formatMoney(calc.customMaterialTotal)} лей
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <PricePerUnitInput
+                      value={state.customMaterial.price}
+                      onChange={(price) =>
+                        update({
+                          customMaterial: { ...state.customMaterial, price },
+                        })
+                      }
+                    />
+                    <StepperInput
+                      value={state.customMaterial.qty}
+                      onChange={(qty) =>
+                        update({
+                          customMaterial: { ...state.customMaterial, qty },
+                        })
+                      }
+                      min={0}
+                      max={9999}
+                      suffix="шт"
+                      compact
+                    />
+                  </div>
+                  {calc.customMaterialTotal > 0 && (
+                    <div className="text-xs text-slate-500">
+                      {state.customMaterial.qty} шт. × {state.materialsFloor}{' '}
+                      эт. × {formatMoney(state.customMaterial.price)} лей ={' '}
+                      <strong className="text-slate-900">
+                        {formatMoney(calc.customMaterialTotal)} лей
+                      </strong>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Shared Loaders Count when Hourly is OFF */}
+          {showSharedLoadersControl && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                  <Users className="h-5 w-5" />
+                </span>
+                <div>
+                  <div className="text-sm font-bold text-slate-900">
+                    Количество грузчиков
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Для расчёта вашей доли
+                  </div>
+                </div>
+              </div>
+              <StepperInput
+                value={state.loadersCount}
+                onChange={(v) => update({ loadersCount: v })}
+                min={1}
+                max={20}
+                suffix="чел."
+                compact
+              />
+            </section>
+          )}
+
+          {/* Block Д: Multipliers */}
+          <section className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                  <Moon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900">
+                    Ночное время (21:00 – 07:00)
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Повышающий тариф ×{tariffs.nightWeekendMultiplier}
+                  </div>
+                </div>
+              </div>
+              <ToggleSwitch
+                checked={state.nightEnabled}
+                onChange={(val) => update({ nightEnabled: val })}
+                ariaLabel="Включить ночной тариф x2"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
+                  <Sun className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900">
+                    Выходной / праздничный день
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    В том числе воскресенье · тариф ×
+                    {tariffs.nightWeekendMultiplier}
+                  </div>
+                </div>
+              </div>
+              <ToggleSwitch
+                checked={state.weekendEnabled}
+                onChange={(val) => update({ weekendEnabled: val })}
+                ariaLabel="Включить тариф выходного дня x2"
+              />
+            </div>
+          </section>
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={onReset}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/60 hover:text-slate-900"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Сбросить калькулятор</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Right Column (Desktop Sticky Summary) */}
+        <aside className="hidden lg:block lg:col-span-5 lg:sticky lg:top-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+            <div>
+              <div className="text-xs font-semibold text-slate-500">
+                Итого за заказ
+              </div>
+              <div className="mt-1 font-mono text-4xl font-extrabold text-slate-900 tabular-nums">
+                {formatMoney(calc.grandTotal)} лей
+              </div>
+              <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2.5 text-sm">
+                <span className="font-medium text-slate-600">
+                  На 1 грузчика (моя доля)
+                </span>
+                <span className="font-mono text-lg font-bold text-emerald-700 tabular-nums">
+                  {formatMoney(calc.myShareTotal)} лей
+                </span>
+              </div>
+            </div>
+
+            {/* Breakdown rows */}
+            <div className="space-y-2 border-t border-slate-100 pt-4 text-sm">
+              {calc.hourlyTotal > 0 && (
+                <div className="flex justify-between gap-2 text-slate-700">
+                  <span>Почасовая работа</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {formatMoney(calc.hourlyTotal)} лей
+                  </span>
+                </div>
+              )}
+              {calc.pianoTotal > 0 && (
+                <div className="flex justify-between gap-2 text-slate-700">
+                  <span>Перенос пианино</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {formatMoney(calc.pianoTotal)} лей
+                  </span>
+                </div>
+              )}
+              {calc.heavyItemsTotal > 0 && (
+                <div className="flex justify-between gap-2 text-slate-700">
+                  <span>Тяжести и сборка</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {formatMoney(calc.heavyItemsTotal)} лей
+                  </span>
+                </div>
+              )}
+              {calc.roofingTotal > 0 && (
+                <div className="flex justify-between gap-2 text-slate-700">
+                  <span>Рубероид</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {formatMoney(calc.roofingTotal)} лей
+                  </span>
+                </div>
+              )}
+              {calc.materialsTotal > 0 && (
+                <div className="flex justify-between gap-2 text-slate-700">
+                  <span>Стройматериалы и мусор</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {formatMoney(calc.materialsTotal)} лей
+                  </span>
+                </div>
+              )}
+              {calc.multiplierActive && calc.subtotalOrder > 0 && (
+                <div className="flex justify-between gap-2 font-semibold text-amber-700">
+                  <span>Коэффициент (Ночь / Выходной)</span>
+                  <span className="font-mono tabular-nums">
+                    ×{calc.multiplierValue}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Date selector */}
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
+                <Calendar className="h-4 w-4 text-slate-500" />
+                Дата заказа
+              </span>
+              <input
+                type="date"
+                value={state.selectedDate}
+                onChange={(e) => update({ selectedDate: e.target.value })}
+                className="bg-transparent font-mono text-sm font-semibold text-slate-900 focus:outline-none"
+              />
+            </label>
+
+            {/* Only Two Action Buttons */}
+            <div className="grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                onClick={onOpenEstimate}
+                disabled={calc.grandTotal <= 0}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+              >
+                <FileText className="h-4 w-4" />
+                <span>Смета для клиента</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onSaveToIncome}
+                disabled={calc.myShareTotal <= 0}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-emerald-800 disabled:opacity-40 whitespace-nowrap"
+              >
+                <Check className="h-4 w-4" />
+                <span>+ В мой доход</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* Mobile Sticky Footer */}
+      <div className="fixed bottom-[56px] left-0 right-0 z-30 border-t border-slate-200 bg-white/95 px-3 py-2 backdrop-blur-md lg:hidden">
+        <div className="mx-auto max-w-xl space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">
+                  Итого:
+                </span>
+                <span className="font-mono text-lg font-extrabold text-slate-900 tabular-nums truncate">
+                  {formatMoney(calc.grandTotal)} лей
+                </span>
+              </div>
+              <div className="text-xs text-slate-600">
+                На 1 грузчика:{' '}
+                <strong className="font-mono text-emerald-700 tabular-nums">
+                  {formatMoney(calc.myShareTotal)} лей
+                </strong>
+              </div>
+            </div>
+
+            <label className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 shrink-0">
+              <Calendar className="h-3.5 w-3.5 text-slate-500" />
+              <input
+                type="date"
+                value={state.selectedDate}
+                onChange={(e) => update({ selectedDate: e.target.value })}
+                aria-label="Дата заказа"
+                className="w-[108px] bg-transparent font-mono text-xs font-semibold text-slate-900 focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onOpenEstimate}
+              disabled={calc.grandTotal <= 0}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
+            >
+              <FileText className="h-4 w-4 shrink-0" />
+              <span className="truncate">Смета для клиента</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSaveToIncome}
+              disabled={calc.myShareTotal <= 0}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
+            >
+              <Check className="h-4 w-4 shrink-0" />
+              <span className="truncate">+ В мой доход</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface MaterialRowProps {
+  title: string;
+  subtitle?: string;
+  floor: number;
+  price: number;
+  qty: number;
+  total: number;
+  onPriceChange: (val: number) => void;
+  onQtyChange: (val: number) => void;
+  extraControl?: React.ReactNode;
+}
+
+const MaterialRow: React.FC<MaterialRowProps> = ({
+  title,
+  subtitle,
+  floor,
+  price,
+  qty,
+  total,
+  onPriceChange,
+  onQtyChange,
+  extraControl,
+}) => {
+  return (
+    <div className="py-3.5 space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-sm font-bold text-slate-900">{title}</div>
+          {subtitle && <div className="text-xs text-slate-500">{subtitle}</div>}
+          {extraControl && <div className="mt-1">{extraControl}</div>}
+        </div>
+        <span className="font-mono text-sm font-bold text-slate-900 tabular-nums shrink-0">
+          {formatMoney(total)} лей
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <PricePerUnitInput value={price} onChange={onPriceChange} />
+        <StepperInput
+          value={qty}
+          onChange={onQtyChange}
+          min={0}
+          max={9999}
+          suffix="шт"
+          compact
+        />
+      </div>
+
+      {total > 0 && (
+        <div className="text-xs text-slate-500">
+          {qty} шт. × {floor} эт. × {formatMoney(price)} лей ={' '}
+          <strong className="text-slate-900">{formatMoney(total)} лей</strong>
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface PricePerUnitInputProps {
+  value: number;
+  onChange: (val: number) => void;
+}
+
+const PricePerUnitInput: React.FC<PricePerUnitInputProps> = ({
+  value,
+  onChange,
+}) => {
+  return (
+    <div className="relative flex items-center">
+      <NumericInput
+        value={value}
+        onChange={onChange}
+        min={0}
+        emptyWhenZero
+        placeholder="Цена за 1 этаж"
+        ariaLabel="Цена за 1 шт. за этаж в леях"
+        className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-14 font-mono text-base font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
+      />
+      <span className="pointer-events-none absolute right-3 text-[11px] font-semibold text-slate-500">
+        лей/эт
+      </span>
+    </div>
+  );
+};

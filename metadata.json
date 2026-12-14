@@ -1,0 +1,6 @@
+{
+  "name": "Калькулятор и дневник грузчика",
+  "description": "Мобильный калькулятор расчёта стоимости услуг грузчиков в молдавских леях (MDL), генератор сметы для клиента и личный дневник доходов.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
