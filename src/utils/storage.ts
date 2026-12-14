@@ -45,3 +45,30 @@ export function saveIncomeEntries(entries: IncomeEntry[]): void {
     // Ignore storage quota errors silently
   }
 }
+
+const SHIFT_TIMER_STORAGE_KEY = 'gruzchik_shift_timer_v1';
+
+export function loadShiftTimerStart(): number | null {
+  try {
+    const raw = localStorage.getItem(SHIFT_TIMER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveShiftTimerStart(startedAt: number | null): void {
+  try {
+    if (startedAt === null) {
+      localStorage.removeItem(SHIFT_TIMER_STORAGE_KEY);
+    } else {
+      localStorage.setItem(SHIFT_TIMER_STORAGE_KEY, String(startedAt));
+    }
+  } catch {
+    // Ignore storage quota errors silently
+  }
+}
+

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, X } from 'lucide-react';
+import { MessengerShareButtons } from './MessengerShareButtons';
 
 interface EstimateModalProps {
   isOpen: boolean;
@@ -64,31 +65,38 @@ export const EstimateModal: React.FC<EstimateModalProps> = ({
           </pre>
         </div>
 
-        <div className="flex items-center gap-3 border-t border-slate-100 px-5 py-4 pb-safe">
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
-          >
-            {copied ? (
-              <>
-                <Check className="h-4 w-4 text-emerald-400" />
-                <span>Скопировано</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-4 w-4" />
-                <span>Скопировать текст</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            Закрыть
-          </button>
+        <div className="space-y-2.5 border-t border-slate-100 px-5 py-4 pb-safe">
+          <MessengerShareButtons
+            estimateText={estimateText}
+            variant="labeled"
+          />
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 text-emerald-400" />
+                  <span>Скопировано</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  <span>Скопировать текст</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              Закрыть
+            </button>
+          </div>
         </div>
       </div>
     </div>

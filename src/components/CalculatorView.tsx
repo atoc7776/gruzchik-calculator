@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Calendar,
   Check,
+  ChevronDown,
   FileText,
   Moon,
   Package,
@@ -11,14 +12,21 @@ import {
   Timer,
   Trash2,
   Users,
+  Wallet,
 } from 'lucide-react';
 import {
   CalculationResult,
   CalculatorState,
   TariffSettings,
 } from '../types/calculator';
-import { formatDuration, formatMoney } from '../utils/calculations';
+import {
+  formatDuration,
+  formatEstimateText,
+  formatMoney,
+} from '../utils/calculations';
+import { MessengerShareButtons } from './MessengerShareButtons';
 import { NumericInput } from './NumericInput';
+import { ShiftTimerWidget } from './ShiftTimerWidget';
 import { StepperInput } from './StepperInput';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -41,9 +49,39 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   onOpenEstimate,
   onSaveToIncome,
 }) => {
+  const [tipsSectionOpen, setTipsSectionOpen] = useState(false);
+
   const update = (patch: Partial<CalculatorState>) => {
     onChange((prev) => ({ ...prev, ...patch }));
   };
+
+  const estimateText = useMemo(
+    () => formatEstimateText(state, calc, tariffs),
+    [state, calc, tariffs]
+  );
+
+  const hasTipsOrExpenses = state.tipsAmount > 0 || state.expensesAmount > 0;
+  const showShareHint =
+    hasTipsOrExpenses &&
+    (calc.myShareTotal !== calc.baseMyShareTotal || calc.myShareTotal > 0);
+
+  const shareAdjustmentHint = useMemo(() => {
+    if (!showShareHint) return '';
+    const parts: string[] = [];
+    if (state.tipsAmount > 0) {
+      parts.push(`чаевых +${formatMoney(calc.tipsPerLoader)}`);
+    }
+    if (state.expensesAmount > 0) {
+      parts.push(`расхода −${formatMoney(calc.expensesPerLoader)}`);
+    }
+    return parts.length > 0 ? `с учётом ${parts.join(' и ')} на чел.` : '';
+  }, [
+    showShareHint,
+    state.tipsAmount,
+    state.expensesAmount,
+    calc.tipsPerLoader,
+    calc.expensesPerLoader,
+  ]);
 
   const handleMinutesStep = (nextMinutes: number) => {
     if (nextMinutes >= 60) {
@@ -131,7 +169,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const isMaterialsActive = state.materialsEnabled && calc.materialsTotal > 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-44 lg:pb-10">
+    <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-60 lg:pb-10">
       <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
         {/* Left Column: Work Blocks */}
         <div className="space-y-4 lg:col-span-7">
@@ -186,6 +224,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
             {state.hourlyEnabled && (
               <div className="p-4 space-y-4">
+                <ShiftTimerWidget
+                  subsequentHourRate={tariffs.subsequentHourRate}
+                  onApplyElapsed={(hours, minutes) =>
+                    update({ hours, minutes })
+                  }
+                />
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <StepperInput
                     label="Грузчиков"
@@ -430,6 +475,188 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             )}
           </section>
 
+          {/* Internal Tips & Brigade Expenses (collapsible) */}
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              hasTipsOrExpenses
+                ? 'border-amber-300 bg-orange-50/45'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setTipsSectionOpen((open) => !open)}
+              aria-expanded={tipsSectionOpen}
+              className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
+                hasTipsOrExpenses ? 'bg-orange-100/50' : 'hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    hasTipsOrExpenses
+                      ? 'bg-amber-200/75 text-amber-950'
+                      : 'bg-slate-100 text-slate-900'
+                  }`}
+                >
+                  <Wallet className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900 truncate">
+                    Чаевые и расходы (только для себя)
+                  </div>
+                  <div className="text-xs text-slate-500 truncate">
+                    Не попадает в смету клиента · на {calc.sharedLoadersCount}{' '}
+                    чел.
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {hasTipsOrExpenses && (
+                  <span
+                    className={`font-mono text-xs sm:text-sm font-bold tabular-nums ${
+                      calc.netAdjustmentPerLoader >= 0
+                        ? 'text-emerald-700'
+                        : 'text-red-700'
+                    }`}
+                  >
+                    {calc.netAdjustmentPerLoader >= 0 ? '+' : '−'}
+                    {formatMoney(Math.abs(calc.netAdjustmentPerLoader))} лей/чел.
+                  </span>
+                )}
+                <ChevronDown
+                  className={`h-5 w-5 text-slate-500 transition-transform duration-150 ${
+                    tipsSectionOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </div>
+            </button>
+
+            {tipsSectionOpen && (
+              <div className="border-t border-slate-100 p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-slate-600">
+                      Чаевые сверху (лей)
+                    </span>
+                    <div className="relative flex items-center">
+                      <NumericInput
+                        value={state.tipsAmount}
+                        onChange={(tipsAmount) => update({ tipsAmount })}
+                        min={0}
+                        emptyWhenZero
+                        placeholder="0"
+                        ariaLabel="Чаевые сверху в леях"
+                        className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                      />
+                      <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
+                        лей
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-slate-600">
+                      Общие расходы бригады (лей)
+                    </span>
+                    <div className="relative flex items-center">
+                      <NumericInput
+                        value={state.expensesAmount}
+                        onChange={(expensesAmount) => update({ expensesAmount })}
+                        min={0}
+                        emptyWhenZero
+                        placeholder="0"
+                        ariaLabel="Общие расходы бригады в леях"
+                        className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                      />
+                      <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
+                        лей
+                      </span>
+                    </div>
+                  </label>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-slate-600">
+                    Комментарий к расходам (необязательно)
+                  </span>
+                  <input
+                    type="text"
+                    value={state.expensesComment}
+                    onChange={(e) =>
+                      update({ expensesComment: e.target.value })
+                    }
+                    placeholder="Например: ночное такси, вода, перекус"
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  />
+                </label>
+
+                {hasTipsOrExpenses && (
+                  <div className="rounded-xl bg-slate-50 px-3.5 py-2 text-xs text-slate-600 flex items-center justify-between gap-2">
+                    <span>
+                      Поправка на 1 человека (делим на {calc.sharedLoadersCount}{' '}
+                      чел.)
+                    </span>
+                    <strong
+                      className={`font-mono tabular-nums ${
+                        calc.netAdjustmentPerLoader >= 0
+                          ? 'text-emerald-700'
+                          : 'text-red-700'
+                      }`}
+                    >
+                      {calc.netAdjustmentPerLoader >= 0 ? '+' : '−'}
+                      {formatMoney(Math.abs(calc.netAdjustmentPerLoader))} лей
+                    </strong>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Block Д: Unified Multiplier (Night / Weekends & Holidays) */}
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              state.doubleRateEnabled
+                ? 'border-amber-300 bg-orange-50/80'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    state.doubleRateEnabled
+                      ? 'bg-amber-200/75 text-amber-950'
+                      : 'bg-slate-100 text-slate-900'
+                  }`}
+                >
+                  <Moon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900">
+                    Тариф ×{tariffs.nightWeekendMultiplier} (ночь / выходной)
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Ночь (21:00–07:00), выходные и праздники
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {state.doubleRateEnabled && (
+                  <span className="font-mono text-sm font-bold text-amber-800 tabular-nums">
+                    ×{tariffs.nightWeekendMultiplier}
+                  </span>
+                )}
+                <ToggleSwitch
+                  checked={state.doubleRateEnabled}
+                  onChange={(val) => update({ doubleRateEnabled: val })}
+                  ariaLabel="Включить повышенный тариф за ночь, выходные или праздники"
+                />
+              </div>
+            </div>
+          </section>
+
           {/* Block B: Piano & Heavy > 80kg */}
           <section
             className={`rounded-2xl border overflow-hidden transition-colors ${
@@ -628,111 +855,6 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             )}
           </section>
 
-          {/* Block В: Roofing (Ruberoid) */}
-          <section
-            className={`rounded-2xl border overflow-hidden transition-colors ${
-              isRoofingActive
-                ? 'border-amber-300 bg-orange-50/45'
-                : 'border-slate-200 bg-white'
-            }`}
-          >
-            <div
-              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
-                isRoofingActive
-                  ? 'border-amber-200/80 bg-orange-100/65'
-                  : 'border-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                    isRoofingActive
-                      ? 'bg-amber-200/75 text-amber-950'
-                      : 'bg-slate-100 text-slate-900'
-                  }`}
-                >
-                  <RuberoidRollIcon className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-base font-bold text-slate-900 truncate">
-                    Рубероид
-                  </h2>
-                  <p className="text-xs text-slate-500 truncate">
-                    {tariffs.roofingPerRollFloorRate} лей за этаж за 1 рулон (с
-                    1-го этажа)
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {state.roofingEnabled && (
-                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.roofingTotal)} лей
-                  </span>
-                )}
-                <ToggleSwitch
-                  checked={state.roofingEnabled}
-                  onChange={(val) => update({ roofingEnabled: val })}
-                  ariaLabel="Включить расчёт рубероида"
-                />
-              </div>
-            </div>
-
-            {state.roofingEnabled && (
-              <div className="p-4 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <StepperInput
-                    label="Количество рулонов"
-                    value={state.rollsCount}
-                    onChange={(v) => update({ rollsCount: v })}
-                    min={0}
-                    max={500}
-                    suffix="рул."
-                  />
-                  <StepperInput
-                    label="Этаж подъёма"
-                    value={state.roofingFloor}
-                    onChange={(v) => update({ roofingFloor: v })}
-                    min={1}
-                    max={30}
-                    suffix="эт."
-                  />
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 select-none">
-                    <input
-                      type="checkbox"
-                      checked={state.roofAccessEnabled}
-                      onChange={(e) =>
-                        update({ roofAccessEnabled: e.target.checked })
-                      }
-                      className="h-5 w-5 rounded border-slate-300 accent-slate-900"
-                    />
-                    <span className="text-sm font-semibold text-slate-800">
-                      Выход и подъём на крышу
-                    </span>
-                  </label>
-
-                  {state.roofAccessEnabled && (
-                    <div className="relative w-36">
-                      <NumericInput
-                        value={state.roofAccessFee}
-                        onChange={(fee) => update({ roofAccessFee: fee })}
-                        min={0}
-                        placeholder="0"
-                        ariaLabel="Надбавка за выход на крышу"
-                        className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-                      />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                        лей
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </section>
-
           {/* Block Г: Building Materials & Debris */}
           <section
             className={`rounded-2xl border overflow-hidden transition-colors ${
@@ -850,6 +972,111 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             )}
           </section>
 
+          {/* Block В: Roofing (Ruberoid) */}
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              isRoofingActive
+                ? 'border-amber-300 bg-orange-50/45'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+                isRoofingActive
+                  ? 'border-amber-200/80 bg-orange-100/65'
+                  : 'border-slate-100'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    isRoofingActive
+                      ? 'bg-amber-200/75 text-amber-950'
+                      : 'bg-slate-100 text-slate-900'
+                  }`}
+                >
+                  <RuberoidRollIcon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-slate-900 truncate">
+                    Рубероид
+                  </h2>
+                  <p className="text-xs text-slate-500 truncate">
+                    {tariffs.roofingPerRollFloorRate} лей за этаж за 1 рулон (с
+                    1-го этажа)
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {state.roofingEnabled && (
+                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    {formatMoney(calc.roofingTotal)} лей
+                  </span>
+                )}
+                <ToggleSwitch
+                  checked={state.roofingEnabled}
+                  onChange={(val) => update({ roofingEnabled: val })}
+                  ariaLabel="Включить расчёт рубероида"
+                />
+              </div>
+            </div>
+
+            {state.roofingEnabled && (
+              <div className="p-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <StepperInput
+                    label="Количество рулонов"
+                    value={state.rollsCount}
+                    onChange={(v) => update({ rollsCount: v })}
+                    min={0}
+                    max={500}
+                    suffix="рул."
+                  />
+                  <StepperInput
+                    label="Этаж подъёма"
+                    value={state.roofingFloor}
+                    onChange={(v) => update({ roofingFloor: v })}
+                    min={1}
+                    max={30}
+                    suffix="эт."
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 select-none">
+                    <input
+                      type="checkbox"
+                      checked={state.roofAccessEnabled}
+                      onChange={(e) =>
+                        update({ roofAccessEnabled: e.target.checked })
+                      }
+                      className="h-5 w-5 rounded border-slate-300 accent-slate-900"
+                    />
+                    <span className="text-sm font-semibold text-slate-800">
+                      Выход и подъём на крышу
+                    </span>
+                  </label>
+
+                  {state.roofAccessEnabled && (
+                    <div className="relative w-36">
+                      <NumericInput
+                        value={state.roofAccessFee}
+                        onChange={(fee) => update({ roofAccessFee: fee })}
+                        min={0}
+                        placeholder="0"
+                        ariaLabel="Надбавка за выход на крышу"
+                        className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                      />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                        лей
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
           {/* Shared Loaders Count when Hourly is OFF */}
           {showSharedLoadersControl && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center justify-between gap-3">
@@ -877,49 +1104,6 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             </section>
           )}
 
-          {/* Block Д: Unified Multiplier (Night / Weekends & Holidays) */}
-          <section
-            className={`rounded-2xl border overflow-hidden transition-colors ${
-              state.doubleRateEnabled
-                ? 'border-amber-300 bg-orange-50/80'
-                : 'border-slate-200 bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                    state.doubleRateEnabled
-                      ? 'bg-amber-200/75 text-amber-950'
-                      : 'bg-slate-100 text-slate-900'
-                  }`}
-                >
-                  <Moon className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-slate-900">
-                    Тариф ×{tariffs.nightWeekendMultiplier} (ночь / выходной)
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    Ночь (21:00–07:00), выходные и праздники
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {state.doubleRateEnabled && (
-                  <span className="font-mono text-sm font-bold text-amber-800 tabular-nums">
-                    ×{tariffs.nightWeekendMultiplier}
-                  </span>
-                )}
-                <ToggleSwitch
-                  checked={state.doubleRateEnabled}
-                  onChange={(val) => update({ doubleRateEnabled: val })}
-                  ariaLabel="Включить повышенный тариф за ночь, выходные или праздники"
-                />
-              </div>
-            </div>
-          </section>
-
           <div className="flex justify-end pt-1">
             <button
               type="button"
@@ -942,13 +1126,20 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               <div className="mt-1 font-mono text-4xl font-extrabold text-slate-900 tabular-nums">
                 {formatMoney(calc.grandTotal)} лей
               </div>
-              <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2.5 text-sm">
-                <span className="font-medium text-slate-600">
-                  На 1 грузчика (моя доля)
-                </span>
-                <span className="font-mono text-lg font-bold text-emerald-700 tabular-nums">
-                  {formatMoney(calc.myShareTotal)} лей
-                </span>
+              <div className="mt-2 border-t border-slate-100 pt-2.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-slate-600">
+                    На 1 грузчика (моя доля)
+                  </span>
+                  <span className="font-mono text-lg font-bold text-emerald-700 tabular-nums">
+                    {formatMoney(calc.myShareTotal)} лей
+                  </span>
+                </div>
+                {shareAdjustmentHint && (
+                  <div className="mt-0.5 text-right text-xs text-slate-500">
+                    {shareAdjustmentHint}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1018,17 +1209,25 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               />
             </label>
 
-            {/* Only Two Action Buttons */}
+            {/* Action Buttons */}
             <div className="grid grid-cols-1 gap-2.5">
-              <button
-                type="button"
-                onClick={onOpenEstimate}
-                disabled={calc.grandTotal <= 0}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
-              >
-                <FileText className="h-4 w-4" />
-                <span>Смета для клиента</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenEstimate}
+                  disabled={calc.grandTotal <= 0}
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                >
+                  <FileText className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Смета для клиента</span>
+                </button>
+                <MessengerShareButtons
+                  estimateText={estimateText}
+                  disabled={calc.grandTotal <= 0}
+                  variant="compact"
+                  buttonSizeClass="h-12 w-12"
+                />
+              </div>
 
               <button
                 type="button"
@@ -1063,6 +1262,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   {formatMoney(calc.myShareTotal)} лей
                 </strong>
               </div>
+              {shareAdjustmentHint && (
+                <div className="text-[11px] leading-tight text-slate-500">
+                  {shareAdjustmentHint}
+                </div>
+              )}
             </div>
 
             <label className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 shrink-0">
@@ -1077,22 +1281,30 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onOpenEstimate}
-              disabled={calc.grandTotal <= 0}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
-            >
-              <FileText className="h-4 w-4 shrink-0" />
-              <span className="truncate">Смета для клиента</span>
-            </button>
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenEstimate}
+                disabled={calc.grandTotal <= 0}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
+              >
+                <FileText className="h-4 w-4 shrink-0" />
+                <span className="truncate">Смета для клиента</span>
+              </button>
+              <MessengerShareButtons
+                estimateText={estimateText}
+                disabled={calc.grandTotal <= 0}
+                variant="compact"
+                buttonSizeClass="h-11 w-11"
+              />
+            </div>
 
             <button
               type="button"
               onClick={onSaveToIncome}
               disabled={calc.myShareTotal <= 0}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
             >
               <Check className="h-4 w-4 shrink-0" />
               <span className="truncate">+ В мой доход</span>

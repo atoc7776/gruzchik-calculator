@@ -59,6 +59,11 @@ export interface CalculatorState {
 
   // Block Д: Multipliers
   doubleRateEnabled: boolean;
+
+  // Internal accounting (only for personal share & income diary)
+  tipsAmount: number;
+  expensesAmount: number;
+  expensesComment: string;
 }
 
 export interface CalculationResult {
@@ -105,6 +110,10 @@ export interface CalculationResult {
   multiplierValue: number;
   subtotalOrder: number;
   grandTotal: number;
+  baseMyShareTotal: number;
+  tipsPerLoader: number;
+  expensesPerLoader: number;
+  netAdjustmentPerLoader: number;
   myShareTotal: number;
 }
 

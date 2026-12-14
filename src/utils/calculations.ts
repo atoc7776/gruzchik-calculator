@@ -60,6 +60,10 @@ export function createInitialCalculatorState(
     drywall: { price: 0, qty: 0 },
 
     doubleRateEnabled: false,
+
+    tipsAmount: 0,
+    expensesAmount: 0,
+    expensesComment: '',
   };
 }
 
@@ -231,7 +235,18 @@ export function calculateOrder(
     (heavyItemsTotal + roofingTotal + materialsTotal) / sharedLoadersCount;
 
   const grandTotal = Math.round(subtotalOrder * multiplierValue);
-  const myShareTotal = Math.round(subtotalMyShareExact * multiplierValue);
+  const baseMyShareTotal = Math.round(subtotalMyShareExact * multiplierValue);
+
+  const safeTips = Math.max(0, state.tipsAmount || 0);
+  const safeExpenses = Math.max(0, state.expensesAmount || 0);
+  const tipsPerLoader = Math.round(safeTips / sharedLoadersCount);
+  const expensesPerLoader = Math.round(safeExpenses / sharedLoadersCount);
+  const netAdjustmentExact = (safeTips - safeExpenses) / sharedLoadersCount;
+  const netAdjustmentPerLoader = Math.round(netAdjustmentExact);
+  const myShareTotal = Math.max(
+    0,
+    Math.round(subtotalMyShareExact * multiplierValue + netAdjustmentExact)
+  );
 
   return {
     rawTotalMinutes,
@@ -268,6 +283,10 @@ export function calculateOrder(
     multiplierValue,
     subtotalOrder,
     grandTotal,
+    baseMyShareTotal,
+    tipsPerLoader,
+    expensesPerLoader,
+    netAdjustmentPerLoader,
     myShareTotal,
   };
 }
@@ -449,6 +468,17 @@ export function buildOrderSummaryLabel(
   }
   if (calc.multiplierActive && parts.length > 0) {
     parts.push(`×${calc.multiplierValue}`);
+  }
+  if (calc.tipsPerLoader > 0) {
+    parts.push(`чаевые +${formatMoney(calc.tipsPerLoader)}`);
+  }
+  if (calc.expensesPerLoader > 0) {
+    const comment = state.expensesComment.trim();
+    parts.push(
+      comment
+        ? `расход −${formatMoney(calc.expensesPerLoader)} (${comment})`
+        : `расход −${formatMoney(calc.expensesPerLoader)}`
+    );
   }
   return parts.length > 0 ? parts.join(' · ') : 'Заказ грузчика';
 }
