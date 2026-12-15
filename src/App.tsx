@@ -4,13 +4,13 @@ import {
   CalendarDays,
   CheckCircle2,
   Settings,
-  Truck,
 } from 'lucide-react';
 import { CalculatorView } from './components/CalculatorView';
 import { EstimateModal } from './components/EstimateModal';
 import { IncomeDiaryView } from './components/IncomeDiaryView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { SplashScreen } from './components/SplashScreen';
 import { TariffSettingsModal } from './components/TariffSettingsModal';
 import {
   AppLanguage,
@@ -219,15 +219,18 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
+      <SplashScreen lang={language} />
       <OfflineIndicator lang={language} />
 
       {/* Branded Graphite-Black & Yellow Industrial Header */}
       <header className="bg-[#0F172A] text-white">
         <div className="mx-auto flex min-h-[64px] max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FACC15] text-slate-950 shadow-xs">
-              <Truck className="h-5 w-5 stroke-[2.25]" />
-            </span>
+            <img
+              src="/pwa-192x192.png"
+              alt="Тяжёлый случай"
+              className="h-10 w-10 shrink-0 rounded-xl object-cover border border-[#FACC15]/60 bg-[#13120e] shadow-xs"
+            />
             <div className="min-w-0">
               <h1 className="text-lg sm:text-xl font-extrabold tracking-tight leading-none truncate">
                 {language === 'ro' ? (

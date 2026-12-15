@@ -15,7 +15,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['apple-touch-icon.png', 'pwa-192x192.png'],
+        includeAssets: [
+          'favicon.ico',
+          'apple-touch-icon.png',
+          'apple-splash-1170x2532.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'assets/aistudio/image_5f991cb3.png',
+        ],
         manifest: {
           id: '/',
           name: 'Тяжелый подсчёт',
@@ -23,7 +30,7 @@ export default defineConfig(() => {
           description:
             'Калькулятор расчёта стоимости услуг грузчиков в молдавских леях (MDL), смета для клиента и личный дневник доходов.',
           theme_color: '#0f172a',
-          background_color: '#F6F7F9',
+          background_color: '#0f172a',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -49,6 +56,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {
