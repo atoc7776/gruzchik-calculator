@@ -58,6 +58,7 @@ interface IncomeDiaryViewProps {
   tariffs: TariffSettings;
   user: User | null;
   authReady: boolean;
+  authError: string | null;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
   onSignInGoogle: () => void;
   onSignOutGoogle: () => void;
@@ -95,6 +96,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   tariffs,
   user,
   authReady,
+  authError,
   syncStatus,
   onSignInGoogle,
   onSignOutGoogle,
@@ -1082,6 +1084,11 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             )}
           </div>
         </div>
+        {authError && !user && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+            {authError}
+          </div>
+        )}
       </section>
 
       {/* Local Backup & Transfer */}

@@ -16,7 +16,13 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SplashScreen } from './components/SplashScreen';
 import { TariffSettingsModal } from './components/TariffSettingsModal';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import {
+  auth,
+  completeRedirectSignIn,
+  isCloudSyncConfigured,
+  signInWithGoogle,
+  signOutUser,
+} from './firebase';
 import {
   AppLanguage,
   CalculatorState,
@@ -78,6 +84,7 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<
     'idle' | 'syncing' | 'synced' | 'error'
   >('idle');
@@ -145,6 +152,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!auth || !isCloudSyncConfigured) {
+      setAuthReady(true);
+      return;
+    }
+    void completeRedirectSignIn();
     let unsubscribeSnapshot: (() => void) | null = null;
     const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
       if (unsubscribeSnapshot) {
@@ -180,26 +192,70 @@ export default function App() {
   }, [runInitialCloudSync]);
 
   const handleSignInGoogle = async () => {
+    setAuthError(null);
     try {
-      await signInWithGoogle();
-      setToastMessage(
-        tr(
-          language,
-          'Вход через Google выполнен',
-          'Conectare Google reușită'
-        )
-      );
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+      const res = await signInWithGoogle();
+      if (res !== 'redirect') {
         setToastMessage(
           tr(
             language,
-            'Не удалось войти через Google',
-            'Nu s-a putut efectua conectarea cu Google'
+            'Вход через Google выполнен',
+            'Conectare Google reușită'
           )
         );
       }
+    } catch (err) {
+      const code =
+        (err as { code?: string })?.code ||
+        (err instanceof Error ? err.message : '');
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        return;
+      }
+
+      const host =
+        typeof window !== 'undefined' ? window.location.hostname : '';
+      let detailed = tr(
+        language,
+        'Не удалось войти через Google. Проверьте подключение к интернету.',
+        'Nu s-a putut efectua conectarea cu Google. Verificați conexiunea.'
+      );
+      if (code === 'auth/unauthorized-domain') {
+        detailed = tr(
+          language,
+          `Вход заблокирован для адреса «${host}». Откройте приложение по основной ссылке AI Studio или добавьте этот домен в Firebase Console → Authentication → Authorized domains.`,
+          `Conectarea este blocată pentru domeniul «${host}». Deschideți linkul principal AI Studio sau adăugați domeniul în Firebase Console → Authentication → Authorized domains.`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        detailed = tr(
+          language,
+          'Браузер заблокировал всплывающее окно Google. Разрешите всплывающие окна в настройках браузера и попробуйте снова.',
+          'Browserul a blocat fereastra pop-up Google. Permiteți pop-up-urile și încercați din nou.'
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        detailed = tr(
+          language,
+          'Вход через Google отключён в настройках Firebase Authentication.',
+          'Conectarea Google nu este activată în Firebase Authentication.'
+        );
+      } else if (code === 'auth/not-configured') {
+        detailed = tr(
+          language,
+          'На этом адресе не задана конфигурация Firebase для облачной синхронизации.',
+          'Configurația Firebase pentru sincronizare nu este setată pe acest site.'
+        );
+      } else if (code) {
+        detailed = `${tr(
+          language,
+          'Ошибка входа через Google',
+          'Eroare conectare Google'
+        )}: ${code}`;
+      }
+
+      setAuthError(detailed);
+      setToastMessage(detailed);
     }
   };
 
@@ -483,7 +539,7 @@ export default function App() {
             <PWAInstallButton lang={language} />
 
             {/* Compact Google Cloud Sync Button */}
-            {authReady && (
+            {authReady && isCloudSyncConfigured && (
               <button
                 type="button"
                 onClick={() => {
@@ -603,6 +659,7 @@ export default function App() {
             tariffs={tariffs}
             user={user}
             authReady={authReady}
+            authError={authError}
             syncStatus={syncStatus}
             onSignInGoogle={handleSignInGoogle}
             onSignOutGoogle={handleSignOutGoogle}

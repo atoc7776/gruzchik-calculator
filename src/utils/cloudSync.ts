@@ -259,6 +259,7 @@ export async function ensureUserProfile(
   uid: string,
   tariffs: TariffSettings
 ): Promise<TariffSettings | null> {
+  if (!db) return null;
   const userPath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
   try {
@@ -292,6 +293,14 @@ export async function syncOnSignIn(
   uploadedCount: number;
   downloadedCount: number;
 }> {
+  if (!db) {
+    return {
+      mergedEntries: localEntries,
+      cloudTariffs: null,
+      uploadedCount: 0,
+      downloadedCount: 0,
+    };
+  }
   const cloudTariffs = await ensureUserProfile(uid, localTariffs);
   const entriesPath = `users/${uid}/entries`;
   let cloudEntries: IncomeEntry[] = [];
@@ -363,6 +372,7 @@ export function subscribeUserEntries(
   onData: (entries: IncomeEntry[]) => void,
   onSyncError: (err: Error) => void
 ): () => void {
+  if (!db) return () => {};
   const entriesPath = `users/${uid}/entries`;
   const q = query(
     collection(db, 'users', uid, 'entries'),
@@ -389,6 +399,7 @@ export function subscribeUserEntries(
 }
 
 export async function pushEntryCreate(uid: string, entry: IncomeEntry): Promise<void> {
+  if (!db) return;
   const id = safeId(entry.id);
   const path = `users/${uid}/entries/${id}`;
   try {
@@ -400,6 +411,7 @@ export async function pushEntryCreate(uid: string, entry: IncomeEntry): Promise<
 }
 
 export async function pushEntryUpdate(uid: string, entry: IncomeEntry): Promise<void> {
+  if (!db) return;
   const id = safeId(entry.id);
   const path = `users/${uid}/entries/${id}`;
   try {
@@ -411,6 +423,7 @@ export async function pushEntryUpdate(uid: string, entry: IncomeEntry): Promise<
 }
 
 export async function pushEntryDelete(uid: string, entryId: string): Promise<void> {
+  if (!db) return;
   const id = safeId(entryId);
   const path = `users/${uid}/entries/${id}`;
   try {
@@ -421,6 +434,7 @@ export async function pushEntryDelete(uid: string, entryId: string): Promise<voi
 }
 
 export async function pushTariffs(uid: string, tariffs: TariffSettings): Promise<void> {
+  if (!db) return;
   const path = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
   try {
@@ -451,6 +465,7 @@ export async function pushImportedEntries(
   existingIdsInCloud: string[],
   tariffs?: TariffSettings
 ): Promise<void> {
+  if (!db) return;
   const path = `users/${uid}/entries`;
   try {
     await ensureUserProfile(uid, tariffs ?? DEFAULT_TARIFFS);
