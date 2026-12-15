@@ -1,17 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Calculator,
   CalendarDays,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Settings,
 } from 'lucide-react';
 import { CalculatorView } from './components/CalculatorView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { EstimateModal } from './components/EstimateModal';
 import { IncomeDiaryView } from './components/IncomeDiaryView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SplashScreen } from './components/SplashScreen';
 import { TariffSettingsModal } from './components/TariffSettingsModal';
+import { auth, signInWithGoogle, signOutUser } from './firebase';
 import {
   AppLanguage,
   CalculatorState,
@@ -28,6 +33,15 @@ import {
   formatMoney,
 } from './utils/calculations';
 import { requestPersistentStorage } from './utils/backup';
+import {
+  pushEntryCreate,
+  pushEntryDelete,
+  pushEntryUpdate,
+  pushImportedEntries,
+  pushTariffs,
+  subscribeUserEntries,
+  syncOnSignIn,
+} from './utils/cloudSync';
 import { getCurrency, tr } from './utils/i18n';
 import {
   loadIncomeEntries,
@@ -62,6 +76,18 @@ export default function App() {
     copied: false,
   });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<
+    'idle' | 'syncing' | 'synced' | 'error'
+  >('idle');
+
+  const latestEntriesRef = useRef(incomeEntries);
+  latestEntriesRef.current = incomeEntries;
+  const latestTariffsRef = useRef(tariffs);
+  latestTariffsRef.current = tariffs;
+  const latestLangRef = useRef(language);
+  latestLangRef.current = language;
 
   useEffect(() => {
     saveLanguage(language);
@@ -90,6 +116,118 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
+  const runInitialCloudSync = useCallback(async (firebaseUser: User) => {
+    setSyncStatus('syncing');
+    try {
+      const result = await syncOnSignIn(
+        firebaseUser.uid,
+        latestEntriesRef.current,
+        latestTariffsRef.current
+      );
+      setIncomeEntries(result.mergedEntries);
+      if (result.cloudTariffs) {
+        setTariffs(result.cloudTariffs);
+      }
+      setSyncStatus('synced');
+      if (result.downloadedCount > 0 || result.uploadedCount > 0) {
+        const curLang = latestLangRef.current;
+        setToastMessage(
+          tr(
+            curLang,
+            `Синхронизировано с Google (в облако: ${result.uploadedCount}, с облака: ${result.downloadedCount})`,
+            `Sincronizat cu Google (încărcat: ${result.uploadedCount}, descărcat: ${result.downloadedCount})`
+          )
+        );
+      }
+    } catch {
+      setSyncStatus('error');
+    }
+  }, []);
+
+  useEffect(() => {
+    let unsubscribeSnapshot: (() => void) | null = null;
+    const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+      setUser(firebaseUser);
+      setAuthReady(true);
+
+      if (!firebaseUser) {
+        setSyncStatus('idle');
+        return;
+      }
+
+      await runInitialCloudSync(firebaseUser);
+
+      unsubscribeSnapshot = subscribeUserEntries(
+        firebaseUser.uid,
+        (cloudEntries) => {
+          setIncomeEntries(cloudEntries);
+          setSyncStatus('synced');
+        },
+        () => {
+          setSyncStatus('error');
+        }
+      );
+    });
+
+    return () => {
+      unsubscribeAuth();
+      if (unsubscribeSnapshot) unsubscribeSnapshot();
+    };
+  }, [runInitialCloudSync]);
+
+  const handleSignInGoogle = async () => {
+    try {
+      await signInWithGoogle();
+      setToastMessage(
+        tr(
+          language,
+          'Вход через Google выполнен',
+          'Conectare Google reușită'
+        )
+      );
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setToastMessage(
+          tr(
+            language,
+            'Не удалось войти через Google',
+            'Nu s-a putut efectua conectarea cu Google'
+          )
+        );
+      }
+    }
+  };
+
+  const handleSignOutGoogle = async () => {
+    try {
+      await signOutUser();
+      setToastMessage(
+        tr(
+          language,
+          'Вы вышли из Google-аккаунта (локальные записи сохранены)',
+          'V-ați deconectat de la Google (datele locale au fost păstrate)'
+        )
+      );
+    } catch {
+      setToastMessage(
+        tr(language, 'Ошибка при выходе из аккаунта', 'Eroare la deconectare')
+      );
+    }
+  };
+
+  const handleManualSync = async () => {
+    if (!user) return;
+    await runInitialCloudSync(user);
+    setToastMessage(
+      tr(language, 'Синхронизация выполнена', 'Sincronizare finalizată')
+    );
+  };
+
   const calc = useMemo(
     () => calculateOrder(calcState, tariffs),
     [calcState, tariffs]
@@ -106,6 +244,12 @@ export default function App() {
 
   const handleSaveTariffs = (next: TariffSettings) => {
     setTariffs(next);
+    if (user) {
+      setSyncStatus('syncing');
+      pushTariffs(user.uid, next)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
+    }
     setToastMessage(tr(language, 'Тарифы обновлены', 'Tarifele au fost actualizate'));
   };
 
@@ -136,6 +280,12 @@ export default function App() {
     };
 
     setIncomeEntries((prev) => [newEntry, ...prev]);
+    if (user) {
+      setSyncStatus('syncing');
+      pushEntryCreate(user.uid, newEntry)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
+    }
     setToastMessage(
       tr(
         language,
@@ -158,6 +308,12 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
     setIncomeEntries((prev) => [newEntry, ...prev]);
+    if (user) {
+      setSyncStatus('syncing');
+      pushEntryCreate(user.uid, newEntry)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
+    }
     setToastMessage(
       tr(
         language,
@@ -171,6 +327,12 @@ export default function App() {
     setIncomeEntries((prev) =>
       prev.map((item) => (item.id === updated.id ? updated : item))
     );
+    if (user) {
+      setSyncStatus('syncing');
+      pushEntryUpdate(user.uid, updated)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
+    }
     setToastMessage(
       tr(language, 'Запись в дневнике обновлена', 'Înregistrarea din jurnal a fost actualizată')
     );
@@ -178,6 +340,12 @@ export default function App() {
 
   const handleDeleteEntry = (id: string) => {
     setIncomeEntries((prev) => prev.filter((item) => item.id !== id));
+    if (user) {
+      setSyncStatus('syncing');
+      pushEntryDelete(user.uid, id)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
+    }
   };
 
   const handleImportBackup = (
@@ -185,10 +353,23 @@ export default function App() {
     importedTariffs: TariffSettings | undefined,
     mode: 'merge' | 'replace'
   ) => {
+    const currentIds = incomeEntries.map((e) => e.id);
     if (mode === 'replace') {
       setIncomeEntries(importedEntries);
       if (importedTariffs) {
         setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
+      }
+      if (user) {
+        setSyncStatus('syncing');
+        pushImportedEntries(
+          user.uid,
+          importedEntries,
+          'replace',
+          currentIds,
+          importedTariffs ? { ...DEFAULT_TARIFFS, ...importedTariffs } : undefined
+        )
+          .then(() => setSyncStatus('synced'))
+          .catch(() => setSyncStatus('error'));
       }
       setToastMessage(
         tr(
@@ -200,13 +381,23 @@ export default function App() {
       return;
     }
 
-    setIncomeEntries((prev) => {
-      const existingIds = new Set(prev.map((e) => e.id));
-      const newOnes = importedEntries.filter((e) => !existingIds.has(e.id));
-      return [...newOnes, ...prev];
-    });
+    const existingIds = new Set(currentIds);
+    const newOnes = importedEntries.filter((e) => !existingIds.has(e.id));
+    setIncomeEntries((prev) => [...newOnes, ...prev]);
     if (importedTariffs) {
       setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
+    }
+    if (user) {
+      setSyncStatus('syncing');
+      pushImportedEntries(
+        user.uid,
+        newOnes,
+        'merge',
+        currentIds,
+        importedTariffs ? { ...DEFAULT_TARIFFS, ...importedTariffs } : undefined
+      )
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
     }
     setToastMessage(
       tr(
@@ -218,6 +409,7 @@ export default function App() {
   };
 
   return (
+    <ErrorBoundary lang={language}>
     <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
       <SplashScreen lang={language} />
       <OfflineIndicator lang={language} />
@@ -290,6 +482,59 @@ export default function App() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <PWAInstallButton lang={language} />
 
+            {/* Compact Google Cloud Sync Button */}
+            {authReady && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (user) {
+                    setActiveTab('income');
+                  } else {
+                    void handleSignInGoogle();
+                  }
+                }}
+                aria-label={
+                  user
+                    ? tr(
+                        language,
+                        `Google синхронизация: ${user.email || ''}`,
+                        `Sincronizare Google: ${user.email || ''}`
+                      )
+                    : tr(
+                        language,
+                        'Войти через Google для синхронизации',
+                        'Conectare Google pentru sincronizare'
+                      )
+                }
+                title={
+                  user
+                    ? tr(
+                        language,
+                        `Синхронизация: ${user.email || 'Google'}`,
+                        `Sincronizat: ${user.email || 'Google'}`
+                      )
+                    : tr(
+                        language,
+                        'Войти через Google',
+                        'Conectare cu Google'
+                      )
+                }
+                className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition-colors shrink-0 ${
+                  user
+                    ? syncStatus === 'error'
+                      ? 'border-red-400/50 bg-red-500/20 text-red-300'
+                      : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                    : 'border-white/15 bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white'
+                }`}
+              >
+                {user ? (
+                  <Cloud className="h-5 w-5" />
+                ) : (
+                  <CloudOff className="h-5 w-5" />
+                )}
+              </button>
+            )}
+
             {/* Compact RU | RO Language Switcher */}
             <div
               role="group"
@@ -356,6 +601,12 @@ export default function App() {
             lang={language}
             entries={incomeEntries}
             tariffs={tariffs}
+            user={user}
+            authReady={authReady}
+            syncStatus={syncStatus}
+            onSignInGoogle={handleSignInGoogle}
+            onSignOutGoogle={handleSignOutGoogle}
+            onManualSync={handleManualSync}
             onAddEntry={handleAddManualEntry}
             onUpdateEntry={handleUpdateEntry}
             onDeleteEntry={handleDeleteEntry}
@@ -442,5 +693,6 @@ export default function App() {
         }
       />
     </div>
+    </ErrorBoundary>
   );
 }

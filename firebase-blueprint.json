@@ -1,0 +1,146 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and synced tariff preferences for the authenticated mover.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tariffs": {
+          "type": "object",
+          "description": "Custom Moldovan Lei tariff rates for the user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["ownerId", "tariffs", "createdAt", "updatedAt"]
+    },
+    "IncomeEntry": {
+      "title": "IncomeEntry",
+      "description": "A single income diary record stored in the user's private subcollection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique entry identifier.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Work date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Personal earnings share in MDL."
+        },
+        "orderTotal": {
+          "type": "number",
+          "description": "Optional full order amount in MDL."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short work summary description.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "tipsTotal": {
+          "type": "number",
+          "description": "Optional total tips on the order in MDL."
+        },
+        "tipsPerLoader": {
+          "type": "number",
+          "description": "Optional tips share per loader in MDL."
+        },
+        "tipsComment": {
+          "type": "string",
+          "description": "Optional comment on tips.",
+          "maxLength": 300
+        },
+        "orderComment": {
+          "type": "string",
+          "description": "Optional order notes (address, client, details).",
+          "maxLength": 500
+        },
+        "loadersCount": {
+          "type": "number",
+          "description": "Optional crew size."
+        },
+        "doubleRateEnabled": {
+          "type": "boolean",
+          "description": "Whether x2 night/weekend tariff was active."
+        },
+        "suburbEnabled": {
+          "type": "boolean",
+          "description": "Whether Chisinau suburb surcharge was active."
+        },
+        "roofAccessEnabled": {
+          "type": "boolean",
+          "description": "Whether roofing access surcharge was active."
+        },
+        "details": {
+          "type": "object",
+          "description": "Optional structured calculator parameters for exact re-editing."
+        },
+        "clientCreatedAt": {
+          "type": "string",
+          "description": "Client ISO timestamp when the entry was first created.",
+          "minLength": 10,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "date",
+        "amount",
+        "summary",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user settings document containing synced tariff configuration."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/IncomeEntry" },
+      "description": "Private income diary entries owned exclusively by userId."
+    }
+  }
+}
