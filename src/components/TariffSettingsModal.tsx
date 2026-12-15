@@ -167,7 +167,7 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Рубероид: подъём на крышу, лей
+                Рубероид: подъём на крышу, лей/чел
               </span>
               <NumericInput
                 value={draft.roofingDefaultRoofSurcharge}
@@ -178,9 +178,22 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
               />
             </label>
 
-            <label className="flex flex-col gap-1 sm:col-span-2">
+            <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Тариф ×2: ночь (21:00–07:00), выходные и праздники
+                Пригород Кишинёва, лей/чел
+              </span>
+              <NumericInput
+                value={draft.suburbPerLoaderRate}
+                onChange={(v) => updateField('suburbPerLoaderRate', v)}
+                min={0}
+                placeholder="100"
+                className={inputClass}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-slate-700">
+                Тариф ×2: ночь, выходные и праздники
               </span>
               <NumericInput
                 value={draft.nightWeekendMultiplier}

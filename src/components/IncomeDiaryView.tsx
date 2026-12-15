@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Download,
   FileSpreadsheet,
+  Pencil,
   Plus,
   Share2,
   ShieldCheck,
@@ -22,6 +23,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { IncomeEntry, TariffSettings } from '../types/calculator';
+import { EditIncomeEntryModal } from './EditIncomeEntryModal';
 import {
   canShareBackupFile,
   downloadBackupFile,
@@ -41,6 +43,7 @@ interface IncomeDiaryViewProps {
   entries: IncomeEntry[];
   tariffs: TariffSettings;
   onAddEntry: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
+  onUpdateEntry: (updated: IncomeEntry) => void;
   onDeleteEntry: (id: string) => void;
   onImportBackup: (
     entries: IncomeEntry[],
@@ -102,6 +105,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   entries,
   tariffs,
   onAddEntry,
+  onUpdateEntry,
   onDeleteEntry,
   onImportBackup,
   onNotify,
@@ -117,6 +121,10 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualAmount, setManualAmount] = useState('');
   const [manualSummary, setManualSummary] = useState('');
+  const [manualOrderComment, setManualOrderComment] = useState('');
+
+  // Edit modal state
+  const [editingEntry, setEditingEntry] = useState<IncomeEntry | null>(null);
 
   // Backup & Restore state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -356,13 +364,16 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
     e.preventDefault();
     const amt = Math.round(parseFloat(manualAmount) || 0);
     if (amt <= 0) return;
+    const trimmedOrderComment = manualOrderComment.trim();
     onAddEntry({
       date: selectedDate,
       amount: amt,
       summary: manualSummary.trim() || 'Запись вручную',
+      ...(trimmedOrderComment ? { orderComment: trimmedOrderComment } : {}),
     });
     setManualAmount('');
     setManualSummary('');
+    setManualOrderComment('');
     setShowManualForm(false);
   };
 
@@ -531,36 +542,107 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {selectedDayInfo.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 py-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-slate-900 break-words">
-                      {item.summary}
+              {selectedDayInfo.items.map((item) => {
+                const tipsCommentText = item.tipsComment?.trim() || '';
+                const orderCommentText = item.orderComment?.trim() || '';
+                const tipsShareValue =
+                  item.tipsPerLoader ??
+                  (item.tipsTotal && item.tipsTotal > 0
+                    ? Math.round(
+                        item.tipsTotal / Math.max(1, item.loadersCount ?? 1)
+                      )
+                    : 0);
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-sm font-semibold text-slate-900 break-words">
+                        {item.summary}
+                      </div>
+
+                      {(item.doubleRateEnabled ||
+                        item.suburbEnabled ||
+                        item.roofAccessEnabled) && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {item.doubleRateEnabled && (
+                            <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                              Тариф ×2
+                            </span>
+                          )}
+                          {item.suburbEnabled && (
+                            <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                              Пригород
+                            </span>
+                          )}
+                          {item.roofAccessEnabled && (
+                            <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                              Крыша
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="text-xs text-slate-500">
+                        {item.orderTotal
+                          ? `Заказ целиком: ${formatMoney(item.orderTotal)} лей`
+                          : 'Добавлено вручную'}
+                      </div>
+
+                      {(tipsShareValue > 0 || tipsCommentText) && (
+                        <div>
+                          {tipsShareValue > 0 && (
+                            <div className="text-xs font-semibold text-emerald-700">
+                              Чаевые: +{formatMoney(tipsShareValue)} лей/чел.
+                              {item.tipsTotal &&
+                              item.tipsTotal > tipsShareValue
+                                ? ` (всего ${formatMoney(item.tipsTotal)} лей)`
+                                : ''}
+                            </div>
+                          )}
+                          {tipsCommentText && (
+                            <div className="text-[11px] text-slate-500 break-words">
+                              {tipsCommentText}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {orderCommentText && (
+                        <div className="text-xs text-slate-600 break-words">
+                          Заметка: {orderCommentText}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {item.orderTotal
-                        ? `Заказ целиком: ${formatMoney(item.orderTotal)} лей`
-                        : 'Добавлено вручную'}
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="mr-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                        +{formatMoney(item.amount)} лей
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingEntry(item)}
+                        aria-label="Редактировать запись"
+                        title="Редактировать"
+                        className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteEntry(item.id)}
+                        aria-label="Удалить запись"
+                        title="Удалить"
+                        className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                      +{formatMoney(item.amount)} лей
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteEntry(item.id)}
-                      aria-label="Удалить запись"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -593,10 +675,17 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   type="text"
                   value={manualSummary}
                   onChange={(e) => setManualSummary(e.target.value)}
-                  placeholder="Комментарий (напр. Переезд)"
+                  placeholder="Описание (напр. Переезд)"
                   className="h-11 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
+              <input
+                type="text"
+                value={manualOrderComment}
+                onChange={(e) => setManualOrderComment(e.target.value)}
+                placeholder="Комментарий к заказу (адрес, клиент — необязат.)"
+                className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
               <div className="flex items-center gap-2">
                 <button
                   type="submit"
@@ -994,6 +1083,13 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
         )}
       </section>
+
+      <EditIncomeEntryModal
+        entry={editingEntry}
+        tariffs={tariffs}
+        onClose={() => setEditingEntry(null)}
+        onSave={onUpdateEntry}
+      />
     </div>
   );
 };

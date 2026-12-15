@@ -6,8 +6,9 @@ export interface TariffSettings {
   pianoFloorRate: number; // 50 лей за этаж за 1 тарифное место
   pianoDefaultNorm: number; // 4 тарифных места по умолчанию
   roofingPerRollFloorRate: number; // 20 лей за 1 рулон за 1 этаж
-  roofingDefaultRoofSurcharge: number; // 100 лей за выход на крышу
+  roofingDefaultRoofSurcharge: number; // 100 лей/чел за подъём на крышу
   nightWeekendMultiplier: number; // 2 (×2)
+  suburbPerLoaderRate: number; // 100 лей/чел за Пригород Кишинёва
 }
 
 export interface HeavyContractItem {
@@ -21,12 +22,14 @@ export interface MaterialCounter {
   qty: number;
 }
 
+export type WorkBlockType = 'hourly' | 'materials' | 'roofing' | 'piano';
+
 export interface CalculatorState {
   selectedDate: string; // YYYY-MM-DD
-  loadersCount: number;
 
-  // Block A: Hourly & walk-up
+  // Block 1: Hourly & walk-up (Основной, автономный)
   hourlyEnabled: boolean;
+  hourlyLoadersCount: number;
   hours: number;
   minutes: number;
   walkUpEnabled: boolean;
@@ -34,40 +37,47 @@ export interface CalculatorState {
   walkUpHours: number;
   walkUpMinutes: number;
   walkUpSynced: boolean;
+  hourlyTips: number;
+  hourlyTipsComment: string;
 
-  // Block B: Piano & heavy > 80kg
-  heavyEnabled: boolean;
-  pianoEnabled: boolean;
-  pianoNorm: number;
-  pianoActualLoaders: number;
-  pianoTotalFloors: number;
-  heavyItems: HeavyContractItem[];
-
-  // Block В: Roofing (Ruberoid)
-  roofingEnabled: boolean;
-  rollsCount: number;
-  roofingFloor: number;
-  roofAccessEnabled: boolean;
-  roofAccessFee: number;
-
-  // Block Г: Building materials & debris
+  // Block 2: Building materials & debris (автономный)
   materialsEnabled: boolean;
+  materialsLoadersCount: number;
   materialsFloor: number;
   bags30: MaterialCounter;
   bags40: MaterialCounter;
   drywall: MaterialCounter;
+  materialsTips: number;
+  materialsTipsComment: string;
 
-  // Block Д: Multipliers
+  // Block 3: Roofing / Ruberoid (автономный)
+  roofingEnabled: boolean;
+  roofingLoadersCount: number;
+  rollsCount: number;
+  roofingFloor: number;
+  roofAccessEnabled: boolean;
+  roofAccessFeePerLoader: number;
+  roofingTips: number;
+  roofingTipsComment: string;
+
+  // Block 4: Piano & heavy > 80kg (автономный)
+  heavyEnabled: boolean;
+  heavyLoadersCount: number;
+  pianoEnabled: boolean;
+  pianoNorm: number;
+  pianoTotalFloors: number;
+  heavyItems: HeavyContractItem[];
+  heavyTips: number;
+  heavyTipsComment: string;
+
+  // Additional conditions / Surcharges panel
   doubleRateEnabled: boolean;
-
-  // Internal accounting (only for personal share & income diary)
-  tipsAmount: number;
-  expensesAmount: number;
-  expensesComment: string;
+  suburbEnabled: boolean;
+  orderComment: string;
 }
 
 export interface CalculationResult {
-  // Block A
+  // Block 1: Hourly
   rawTotalMinutes: number;
   quarters: number;
   subsequentMinutes: number;
@@ -83,7 +93,20 @@ export interface CalculationResult {
   hourlyTotal: number;
   hourlyPerLoader: number;
 
-  // Block B
+  // Block 2: Materials
+  bags30Total: number;
+  bags40Total: number;
+  drywallTotal: number;
+  materialsTotal: number;
+  materialsPerLoader: number;
+
+  // Block 3: Ruberoid
+  roofingRollsTotal: number;
+  roofingAccessTotal: number;
+  roofingTotal: number;
+  roofingPerLoader: number;
+
+  // Block 4: Piano & heavy
   pianoBaseTotal: number;
   pianoFloorsTotal: number;
   pianoTotal: number;
@@ -91,30 +114,51 @@ export interface CalculationResult {
   heavyItemsTotal: number;
   heavyItemsPerLoader: number;
 
-  // Block В
-  roofingRollsTotal: number;
-  roofingAccessTotal: number;
-  roofingTotal: number;
-  roofingPerLoader: number;
-
-  // Block Г
-  bags30Total: number;
-  bags40Total: number;
-  drywallTotal: number;
-  materialsTotal: number;
-  materialsPerLoader: number;
-
-  // Multipliers & Totals
-  sharedLoadersCount: number;
+  // Surcharges & Totals
+  baseWorksTotal: number;
+  multipliedBaseWorksTotal: number;
   multiplierActive: boolean;
   multiplierValue: number;
-  subtotalOrder: number;
+  suburbLoadersCount: number;
+  suburbTotal: number;
+  activeLoadersCount: number;
   grandTotal: number;
   baseMyShareTotal: number;
+  tipsTotal: number;
   tipsPerLoader: number;
-  expensesPerLoader: number;
-  netAdjustmentPerLoader: number;
+  combinedTipsComment: string;
   myShareTotal: number;
+}
+
+export interface IncomeEntryDetails {
+  workType: WorkBlockType;
+  loadersCount: number;
+  // Hourly
+  hours?: number;
+  minutes?: number;
+  walkUpEnabled?: boolean;
+  walkUpFloor?: number;
+  walkUpHours?: number;
+  walkUpMinutes?: number;
+  walkUpSynced?: boolean;
+  // Materials
+  materialsFloor?: number;
+  bags30?: MaterialCounter;
+  bags40?: MaterialCounter;
+  drywall?: MaterialCounter;
+  // Ruberoid
+  rollsCount?: number;
+  roofingFloor?: number;
+  roofAccessEnabled?: boolean;
+  roofAccessFeePerLoader?: number;
+  // Piano / Heavy
+  pianoEnabled?: boolean;
+  pianoNorm?: number;
+  pianoTotalFloors?: number;
+  heavyItems?: HeavyContractItem[];
+  // Surcharges
+  doubleRateEnabled: boolean;
+  suburbEnabled: boolean;
 }
 
 export interface IncomeEntry {
@@ -124,4 +168,14 @@ export interface IncomeEntry {
   orderTotal?: number; // Полная сумма заказа для справки
   summary: string; // Краткое описание работ
   createdAt: string; // ISO timestamp
+
+  tipsTotal?: number; // Общая сумма чаевых по заказу
+  tipsPerLoader?: number; // Доля чаевых на 1 грузчика
+  tipsComment?: string; // Комментарий к чаевым
+  orderComment?: string; // Общий комментарий к заказу (адрес, клиент, детали)
+  loadersCount?: number;
+  doubleRateEnabled?: boolean;
+  suburbEnabled?: boolean;
+  roofAccessEnabled?: boolean;
+  details?: IncomeEntryDetails;
 }

@@ -1,4 +1,5 @@
 import React from 'react';
+import { MessageSquareText } from 'lucide-react';
 
 interface MessengerShareButtonsProps {
   estimateText: string;
@@ -11,12 +12,13 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
   estimateText,
   disabled = false,
   variant = 'compact',
-  buttonSizeClass = 'h-11 w-11',
+  buttonSizeClass = 'h-11 w-10 min-[390px]:w-11',
 }) => {
   const encoded = encodeURIComponent(estimateText);
   const viberHref = `viber://forward?text=${encoded}`;
   const telegramHref = `tg://msg_url?url=&text=${encoded}`;
   const whatsappHref = `https://wa.me/?text=${encoded}`;
+  const smsHref = `sms:?body=${encoded}`;
 
   const handleDisabledClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (disabled) {
@@ -25,12 +27,12 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
   };
 
   if (variant === 'labeled') {
-    const baseClass = `inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-transform duration-100 active:scale-[0.98] whitespace-nowrap ${
+    const baseClass = `inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-transform duration-100 active:scale-[0.98] whitespace-nowrap ${
       disabled ? 'pointer-events-none opacity-40' : ''
     }`;
 
     return (
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <a
           href={disabled ? undefined : viberHref}
           onClick={handleDisabledClick}
@@ -62,6 +64,16 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
           <WhatsAppIcon className="h-4 w-4 shrink-0" />
           <span>WhatsApp</span>
         </a>
+
+        <a
+          href={disabled ? undefined : smsHref}
+          onClick={handleDisabledClick}
+          aria-disabled={disabled}
+          className={`${baseClass} border-amber-500/35 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20`}
+        >
+          <MessageSquareText className="h-4 w-4 shrink-0" />
+          <span>SMS</span>
+        </a>
       </div>
     );
   }
@@ -71,7 +83,7 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
   }`;
 
   return (
-    <div className="flex items-center gap-1.5 shrink-0">
+    <div className="flex items-center gap-1 min-[390px]:gap-1.5 shrink-0">
       <a
         href={disabled ? undefined : viberHref}
         onClick={handleDisabledClick}
@@ -105,6 +117,17 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
         className={`${compactBase} border-[#25D366]/35 bg-[#25D366]/12 text-[#15803D] hover:bg-[#25D366]/20`}
       >
         <WhatsAppIcon className="h-5 w-5" />
+      </a>
+
+      <a
+        href={disabled ? undefined : smsHref}
+        onClick={handleDisabledClick}
+        aria-disabled={disabled}
+        aria-label="Отправить смету по SMS"
+        title="Отправить по SMS"
+        className={`${compactBase} border-amber-500/35 bg-amber-500/12 text-amber-800 hover:bg-amber-500/20`}
+      >
+        <MessageSquareText className="h-5 w-5" />
       </a>
     </div>
   );

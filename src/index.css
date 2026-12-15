@@ -29,3 +29,14 @@
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+.hazard-stripe {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #facc15 0px,
+    #facc15 10px,
+    #0f172a 10px,
+    #0f172a 20px
+  );
+}
+

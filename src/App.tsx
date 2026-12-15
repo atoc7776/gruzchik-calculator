@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Settings,
+  Truck,
 } from 'lucide-react';
 import { CalculatorView } from './components/CalculatorView';
 import { EstimateModal } from './components/EstimateModal';
@@ -17,14 +18,14 @@ import {
   TariffSettings,
 } from './types/calculator';
 import {
-  buildOrderSummaryLabel,
+  buildIncomeEntryFromCalculator,
   calculateOrder,
   createInitialCalculatorState,
+  DEFAULT_TARIFFS,
   formatDateRU,
   formatEstimateText,
   formatMoney,
 } from './utils/calculations';
-import { DEFAULT_TARIFFS } from './utils/calculations';
 import { requestPersistentStorage } from './utils/backup';
 import {
   loadIncomeEntries,
@@ -111,12 +112,10 @@ export default function App() {
   const handleSaveToIncome = () => {
     if (calc.myShareTotal <= 0) return;
 
+    const draft = buildIncomeEntryFromCalculator(calcState, calc);
     const newEntry: IncomeEntry = {
+      ...draft,
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      date: calcState.selectedDate,
-      amount: calc.myShareTotal,
-      orderTotal: calc.grandTotal,
-      summary: buildOrderSummaryLabel(calcState, calc),
       createdAt: new Date().toISOString(),
     };
 
@@ -140,6 +139,13 @@ export default function App() {
     setToastMessage(
       `Добавлено +${formatMoney(entry.amount)} лей за ${formatDateRU(entry.date)}`
     );
+  };
+
+  const handleUpdateEntry = (updated: IncomeEntry) => {
+    setIncomeEntries((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    );
+    setToastMessage('Запись в дневнике обновлена');
   };
 
   const handleDeleteEntry = (id: string) => {
@@ -175,13 +181,22 @@ export default function App() {
     <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
       <OfflineIndicator />
 
-      {/* Header */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-3 sm:px-6">
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">
-              Тяжелый подсчёт
-            </h1>
+      {/* Branded Graphite-Black & Yellow Industrial Header */}
+      <header className="bg-[#0F172A] text-white">
+        <div className="mx-auto flex min-h-[64px] max-w-6xl items-center justify-between gap-3 px-3 py-2.5 sm:px-6">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FACC15] text-slate-950 shadow-xs">
+              <Truck className="h-5 w-5 stroke-[2.25]" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight leading-none truncate">
+                <span className="text-white">Тяжёлый</span>{' '}
+                <span className="text-[#FACC15]">подсчёт</span>
+              </h1>
+              <p className="mt-1 text-[11px] font-medium text-slate-400 leading-none truncate">
+                Тяжёлый случай • Калькулятор грузчиков
+              </p>
+            </div>
           </div>
 
           {/* Desktop Tab Switcher */}
@@ -194,8 +209,8 @@ export default function App() {
               onClick={() => setActiveTab('calculator')}
               className={`min-h-[44px] inline-flex items-center gap-2 border-b-2 px-1 text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'calculator'
-                  ? 'border-slate-900 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#FACC15] text-[#FACC15]'
+                  : 'border-transparent text-slate-300 hover:text-white'
               }`}
             >
               <Calculator className="h-4 w-4" />
@@ -207,8 +222,8 @@ export default function App() {
               onClick={() => setActiveTab('income')}
               className={`min-h-[44px] inline-flex items-center gap-2 border-b-2 px-1 text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'income'
-                  ? 'border-slate-900 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#FACC15] text-[#FACC15]'
+                  : 'border-transparent text-slate-300 hover:text-white'
               }`}
             >
               <CalendarDays className="h-4 w-4" />
@@ -223,13 +238,15 @@ export default function App() {
               onClick={() => setIsSettingsOpen(true)}
               aria-label="Настройки тарифов"
               title="Настройки тарифов"
-              className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 sm:px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100 whitespace-nowrap shrink-0"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 shrink-0"
             >
-              <Settings className="h-5 w-5 text-slate-700" />
-              <span className="hidden sm:inline">Тарифы</span>
+              <Settings className="h-5 w-5 text-white" />
             </button>
           </div>
         </div>
+
+        {/* Diagonal black-and-yellow hazard stripe */}
+        <div className="h-1 w-full hazard-stripe" aria-hidden="true" />
       </header>
 
       {/* Main Content */}
@@ -249,6 +266,7 @@ export default function App() {
             entries={incomeEntries}
             tariffs={tariffs}
             onAddEntry={handleAddManualEntry}
+            onUpdateEntry={handleUpdateEntry}
             onDeleteEntry={handleDeleteEntry}
             onImportBackup={handleImportBackup}
             onNotify={(msg) => setToastMessage(msg)}
@@ -273,7 +291,7 @@ export default function App() {
           >
             <Calculator
               className={`h-5 w-5 ${
-                activeTab === 'calculator' ? 'text-amber-700' : 'text-slate-400'
+                activeTab === 'calculator' ? 'text-amber-600' : 'text-slate-400'
               }`}
             />
             <span className="text-[11px] leading-none">Калькулятор</span>
@@ -290,7 +308,7 @@ export default function App() {
           >
             <CalendarDays
               className={`h-5 w-5 ${
-                activeTab === 'income' ? 'text-amber-700' : 'text-slate-400'
+                activeTab === 'income' ? 'text-amber-600' : 'text-slate-400'
               }`}
             />
             <span className="text-[11px] leading-none">Мой доход</span>
