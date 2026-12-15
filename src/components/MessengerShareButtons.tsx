@@ -1,7 +1,10 @@
 import React from 'react';
 import { MessageSquareText } from 'lucide-react';
+import { AppLanguage } from '../types/calculator';
+import { tr } from '../utils/i18n';
 
 interface MessengerShareButtonsProps {
+  lang: AppLanguage;
   estimateText: string;
   disabled?: boolean;
   variant?: 'compact' | 'labeled';
@@ -9,6 +12,7 @@ interface MessengerShareButtonsProps {
 }
 
 export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
+  lang,
   estimateText,
   disabled = false,
   variant = 'compact',
@@ -88,8 +92,12 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
         href={disabled ? undefined : viberHref}
         onClick={handleDisabledClick}
         aria-disabled={disabled}
-        aria-label="Отправить смету в Viber"
-        title="Отправить в Viber"
+        aria-label={tr(
+          lang,
+          'Отправить смету в Viber',
+          'Trimite devizul pe Viber'
+        )}
+        title={tr(lang, 'Отправить в Viber', 'Trimite pe Viber')}
         className={`${compactBase} border-[#7360F2]/30 bg-[#7360F2]/12 text-[#5B47DF] hover:bg-[#7360F2]/20`}
       >
         <ViberIcon className="h-5 w-5" />
@@ -99,8 +107,12 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
         href={disabled ? undefined : telegramHref}
         onClick={handleDisabledClick}
         aria-disabled={disabled}
-        aria-label="Отправить смету в Telegram"
-        title="Отправить в Telegram"
+        aria-label={tr(
+          lang,
+          'Отправить смету в Telegram',
+          'Trimite devizul pe Telegram'
+        )}
+        title={tr(lang, 'Отправить в Telegram', 'Trimite pe Telegram')}
         className={`${compactBase} border-[#229ED9]/30 bg-[#229ED9]/12 text-[#147EB3] hover:bg-[#229ED9]/20`}
       >
         <TelegramIcon className="h-5 w-5" />
@@ -112,8 +124,12 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
         rel={disabled ? undefined : 'noopener noreferrer'}
         onClick={handleDisabledClick}
         aria-disabled={disabled}
-        aria-label="Отправить смету в WhatsApp"
-        title="Отправить в WhatsApp"
+        aria-label={tr(
+          lang,
+          'Отправить смету в WhatsApp',
+          'Trimite devizul pe WhatsApp'
+        )}
+        title={tr(lang, 'Отправить в WhatsApp', 'Trimite pe WhatsApp')}
         className={`${compactBase} border-[#25D366]/35 bg-[#25D366]/12 text-[#15803D] hover:bg-[#25D366]/20`}
       >
         <WhatsAppIcon className="h-5 w-5" />
@@ -123,8 +139,12 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
         href={disabled ? undefined : smsHref}
         onClick={handleDisabledClick}
         aria-disabled={disabled}
-        aria-label="Отправить смету по SMS"
-        title="Отправить по SMS"
+        aria-label={tr(
+          lang,
+          'Отправить смету по SMS',
+          'Trimite devizul prin SMS'
+        )}
+        title={tr(lang, 'Отправить по SMS', 'Trimite prin SMS')}
         className={`${compactBase} border-amber-500/35 bg-amber-500/12 text-amber-800 hover:bg-amber-500/20`}
       >
         <MessageSquareText className="h-5 w-5" />

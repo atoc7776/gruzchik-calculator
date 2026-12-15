@@ -13,6 +13,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { TariffSettingsModal } from './components/TariffSettingsModal';
 import {
+  AppLanguage,
   CalculatorState,
   IncomeEntry,
   TariffSettings,
@@ -27,16 +28,20 @@ import {
   formatMoney,
 } from './utils/calculations';
 import { requestPersistentStorage } from './utils/backup';
+import { getCurrency, tr } from './utils/i18n';
 import {
   loadIncomeEntries,
+  loadLanguage,
   loadTariffs,
   saveIncomeEntries,
+  saveLanguage,
   saveTariffs,
 } from './utils/storage';
 
 type ActiveTab = 'calculator' | 'income';
 
 export default function App() {
+  const [language, setLanguage] = useState<AppLanguage>(() => loadLanguage());
   const [activeTab, setActiveTab] = useState<ActiveTab>('calculator');
   const [tariffs, setTariffs] = useState<TariffSettings>(() => loadTariffs());
   const [calcState, setCalcState] = useState<CalculatorState>(() =>
@@ -57,6 +62,15 @@ export default function App() {
     copied: false,
   });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveLanguage(language);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language;
+      document.title =
+        language === 'ro' ? 'Calcul Greu' : 'Тяжёлый подсчёт';
+    }
+  }, [language]);
 
   useEffect(() => {
     saveTariffs(tariffs);
@@ -81,6 +95,8 @@ export default function App() {
     [calcState, tariffs]
   );
 
+  const currency = getCurrency(language);
+
   const handleResetCalculator = () => {
     setCalcState((prev) => ({
       ...createInitialCalculatorState(tariffs),
@@ -90,11 +106,11 @@ export default function App() {
 
   const handleSaveTariffs = (next: TariffSettings) => {
     setTariffs(next);
-    setToastMessage('Тарифы обновлены');
+    setToastMessage(tr(language, 'Тарифы обновлены', 'Tarifele au fost actualizate'));
   };
 
   const handleOpenEstimate = async () => {
-    const text = formatEstimateText(calcState, calc, tariffs);
+    const text = formatEstimateText(calcState, calc, tariffs, language);
     let copied = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -112,7 +128,7 @@ export default function App() {
   const handleSaveToIncome = () => {
     if (calc.myShareTotal <= 0) return;
 
-    const draft = buildIncomeEntryFromCalculator(calcState, calc);
+    const draft = buildIncomeEntryFromCalculator(calcState, calc, language);
     const newEntry: IncomeEntry = {
       ...draft,
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -121,9 +137,15 @@ export default function App() {
 
     setIncomeEntries((prev) => [newEntry, ...prev]);
     setToastMessage(
-      `Сохранено +${formatMoney(calc.myShareTotal)} лей в мой доход за ${formatDateRU(
-        calcState.selectedDate
-      )}!`
+      tr(
+        language,
+        `Сохранено +${formatMoney(calc.myShareTotal)} ${currency} в мой доход за ${formatDateRU(
+          calcState.selectedDate
+        )}!`,
+        `Salvat +${formatMoney(calc.myShareTotal)} ${currency} în venitul meu pentru ${formatDateRU(
+          calcState.selectedDate
+        )}!`
+      )
     );
   };
 
@@ -137,7 +159,11 @@ export default function App() {
     };
     setIncomeEntries((prev) => [newEntry, ...prev]);
     setToastMessage(
-      `Добавлено +${formatMoney(entry.amount)} лей за ${formatDateRU(entry.date)}`
+      tr(
+        language,
+        `Добавлено +${formatMoney(entry.amount)} ${currency} за ${formatDateRU(entry.date)}`,
+        `Adăugat +${formatMoney(entry.amount)} ${currency} pentru ${formatDateRU(entry.date)}`
+      )
     );
   };
 
@@ -145,7 +171,9 @@ export default function App() {
     setIncomeEntries((prev) =>
       prev.map((item) => (item.id === updated.id ? updated : item))
     );
-    setToastMessage('Запись в дневнике обновлена');
+    setToastMessage(
+      tr(language, 'Запись в дневнике обновлена', 'Înregistrarea din jurnal a fost actualizată')
+    );
   };
 
   const handleDeleteEntry = (id: string) => {
@@ -162,7 +190,13 @@ export default function App() {
       if (importedTariffs) {
         setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
       }
-      setToastMessage(`Восстановлено записей: ${importedEntries.length}`);
+      setToastMessage(
+        tr(
+          language,
+          `Восстановлено записей: ${importedEntries.length}`,
+          `Înregistrări restaurate: ${importedEntries.length}`
+        )
+      );
       return;
     }
 
@@ -174,34 +208,53 @@ export default function App() {
     if (importedTariffs) {
       setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
     }
-    setToastMessage('Данные из копии добавлены');
+    setToastMessage(
+      tr(
+        language,
+        'Данные из копии добавлены',
+        'Datele din copie au fost adăugate'
+      )
+    );
   };
 
   return (
     <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
-      <OfflineIndicator />
+      <OfflineIndicator lang={language} />
 
       {/* Branded Graphite-Black & Yellow Industrial Header */}
       <header className="bg-[#0F172A] text-white">
-        <div className="mx-auto flex min-h-[64px] max-w-6xl items-center justify-between gap-3 px-3 py-2.5 sm:px-6">
+        <div className="mx-auto flex min-h-[64px] max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FACC15] text-slate-950 shadow-xs">
               <Truck className="h-5 w-5 stroke-[2.25]" />
             </span>
             <div className="min-w-0">
               <h1 className="text-lg sm:text-xl font-extrabold tracking-tight leading-none truncate">
-                <span className="text-white">Тяжёлый</span>{' '}
-                <span className="text-[#FACC15]">подсчёт</span>
+                {language === 'ro' ? (
+                  <>
+                    <span className="text-white">Calcul</span>{' '}
+                    <span className="text-[#FACC15]">Greu</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-white">Тяжёлый</span>{' '}
+                    <span className="text-[#FACC15]">подсчёт</span>
+                  </>
+                )}
               </h1>
               <p className="mt-1 text-[11px] font-medium text-slate-400 leading-none truncate">
-                Тяжёлый случай • Калькулятор грузчиков
+                {tr(
+                  language,
+                  'Тяжёлый случай • Калькулятор грузчиков',
+                  'Caz Greu • Calculator hamali'
+                )}
               </p>
             </div>
           </div>
 
           {/* Desktop Tab Switcher */}
           <nav
-            aria-label="Основные разделы"
+            aria-label={tr(language, 'Основные разделы', 'Secțiuni principale')}
             className="hidden lg:flex items-center gap-6"
           >
             <button
@@ -214,7 +267,7 @@ export default function App() {
               }`}
             >
               <Calculator className="h-4 w-4" />
-              <span>Калькулятор</span>
+              <span>{tr(language, 'Калькулятор', 'Calculator')}</span>
             </button>
 
             <button
@@ -227,17 +280,50 @@ export default function App() {
               }`}
             >
               <CalendarDays className="h-4 w-4" />
-              <span>Мой доход</span>
+              <span>{tr(language, 'Мой доход', 'Venitul meu')}</span>
             </button>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton />
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <PWAInstallButton lang={language} />
+
+            {/* Compact RU | RO Language Switcher */}
+            <div
+              role="group"
+              aria-label={tr(language, 'Язык интерфейса', 'Limba interfeței')}
+              className="inline-flex items-center rounded-xl border border-white/15 bg-white/10 p-0.5 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setLanguage('ru')}
+                aria-pressed={language === 'ru'}
+                className={`min-h-[38px] px-2 sm:px-2.5 rounded-[10px] text-[11px] sm:text-xs font-extrabold tracking-wide transition-colors ${
+                  language === 'ru'
+                    ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                RU
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('ro')}
+                aria-pressed={language === 'ro'}
+                className={`min-h-[38px] px-2 sm:px-2.5 rounded-[10px] text-[11px] sm:text-xs font-extrabold tracking-wide transition-colors ${
+                  language === 'ro'
+                    ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                RO
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
-              aria-label="Настройки тарифов"
-              title="Настройки тарифов"
+              aria-label={tr(language, 'Настройки тарифов', 'Setări tarife')}
+              title={tr(language, 'Настройки тарифов', 'Setări tarife')}
               className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 shrink-0"
             >
               <Settings className="h-5 w-5 text-white" />
@@ -253,6 +339,7 @@ export default function App() {
       <main className="flex-1">
         {activeTab === 'calculator' ? (
           <CalculatorView
+            lang={language}
             state={calcState}
             calc={calc}
             tariffs={tariffs}
@@ -263,6 +350,7 @@ export default function App() {
           />
         ) : (
           <IncomeDiaryView
+            lang={language}
             entries={incomeEntries}
             tariffs={tariffs}
             onAddEntry={handleAddManualEntry}
@@ -276,7 +364,7 @@ export default function App() {
 
       {/* Mobile Bottom Navigation (2 tabs) */}
       <nav
-        aria-label="Нижняя навигация"
+        aria-label={tr(language, 'Нижняя навигация', 'Navigare inferioară')}
         className="fixed bottom-0 left-0 right-0 z-40 h-[56px] border-t border-slate-200 bg-white lg:hidden pb-safe"
       >
         <div className="mx-auto grid h-full max-w-xl grid-cols-2">
@@ -294,7 +382,9 @@ export default function App() {
                 activeTab === 'calculator' ? 'text-amber-600' : 'text-slate-400'
               }`}
             />
-            <span className="text-[11px] leading-none">Калькулятор</span>
+            <span className="text-[11px] leading-none">
+              {tr(language, 'Калькулятор', 'Calculator')}
+            </span>
           </button>
 
           <button
@@ -311,7 +401,9 @@ export default function App() {
                 activeTab === 'income' ? 'text-amber-600' : 'text-slate-400'
               }`}
             />
-            <span className="text-[11px] leading-none">Мой доход</span>
+            <span className="text-[11px] leading-none">
+              {tr(language, 'Мой доход', 'Venitul meu')}
+            </span>
           </button>
         </div>
       </nav>
@@ -330,6 +422,7 @@ export default function App() {
 
       {/* Modals */}
       <TariffSettingsModal
+        lang={language}
         isOpen={isSettingsOpen}
         tariffs={tariffs}
         onClose={() => setIsSettingsOpen(false)}
@@ -337,6 +430,7 @@ export default function App() {
       />
 
       <EstimateModal
+        lang={language}
         isOpen={estimateModal.isOpen}
         estimateText={estimateModal.text}
         initialCopied={estimateModal.copied}

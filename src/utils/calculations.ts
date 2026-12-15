@@ -1,10 +1,12 @@
 import {
+  AppLanguage,
   CalculationResult,
   CalculatorState,
   IncomeEntry,
   IncomeEntryDetails,
   TariffSettings,
 } from '../types/calculator';
+import { getCurrency, tr } from './i18n';
 
 export const DEFAULT_TARIFFS: TariffSettings = {
   firstHourRate: 250,
@@ -90,13 +92,18 @@ export function formatDateRU(isoDate: string): string {
   return `${parts[2]}.${parts[1]}.${parts[0]}`;
 }
 
-export function formatDuration(totalMinutes: number): string {
+export function formatDuration(
+  totalMinutes: number,
+  lang: AppLanguage = 'ru'
+): string {
   const mins = Math.max(0, Math.round(totalMinutes));
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  if (h === 0) return `${m} мин`;
-  if (m === 0) return `${h} ч`;
-  return `${h} ч ${m} мин`;
+  const hUnit = lang === 'ro' ? 'h' : 'ч';
+  const mUnit = lang === 'ro' ? 'min' : 'мин';
+  if (h === 0) return `${m} ${mUnit}`;
+  if (m === 0) return `${h} ${hUnit}`;
+  return `${h} ${hUnit} ${m} ${mUnit}`;
 }
 
 export function pluralizeRU(
@@ -114,10 +121,25 @@ export function pluralizeRU(
   return many;
 }
 
-export function formatElapsedSpoken(elapsedSeconds: number): string {
+export function formatElapsedSpoken(
+  elapsedSeconds: number,
+  lang: AppLanguage = 'ru'
+): string {
   const totalMinutes = Math.max(0, Math.floor(elapsedSeconds / 60));
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
+
+  if (lang === 'ro') {
+    if (h === 0) {
+      return `Prima oră (tarif minim) · Au trecut ${m} ${m === 1 ? 'minut' : 'minute'}`;
+    }
+    const hLabel = `${h} ${h === 1 ? 'oră' : 'ore'}`;
+    if (m === 0) {
+      return `Au trecut ${hLabel}`;
+    }
+    const mLabel = `${m} ${m === 1 ? 'minut' : 'minute'}`;
+    return `Au trecut ${hLabel} și ${mLabel}`;
+  }
 
   if (h === 0) {
     return `Идёт первый час (минималка) · Прошло ${m} ${pluralizeRU(
@@ -417,132 +439,219 @@ interface EstimateSection {
 export function formatEstimateText(
   state: CalculatorState,
   calc: CalculationResult,
-  tariffs: TariffSettings
+  tariffs: TariffSettings,
+  lang: AppLanguage = 'ru'
 ): string {
+  const cur = getCurrency(lang);
   const sections: EstimateSection[] = [];
+  const personUnit = tr(lang, 'чел.', 'pers.');
+  const floorUnit = tr(lang, 'эт.', 'et.');
+  const loaderUnit = tr(lang, 'грузч.', 'hamali');
+  const pcsUnit = tr(lang, 'шт.', 'buc.');
+  const rollUnit = tr(lang, 'рул.', 'rol.');
 
-  // 1. Почасовая работа
+  // 1. Почасовая работа / Lucru pe oră
   if (calc.hourlyTotal > 0) {
-    const rawStr = formatDuration(calc.rawTotalMinutes);
-    const billedStr = formatDuration(calc.billedMinutes);
+    const rawStr = formatDuration(calc.rawTotalMinutes, lang);
+    const billedStr = formatDuration(calc.billedMinutes, lang);
     const timeHeader =
       calc.rawTotalMinutes !== calc.billedMinutes && calc.rawTotalMinutes > 60
-        ? `${rawStr}, к оплате ${billedStr}`
+        ? tr(
+            lang,
+            `${rawStr}, к оплате ${billedStr}`,
+            `${rawStr}, de achitat ${billedStr}`
+          )
         : billedStr;
 
     const lines: string[] = [
-      `   • 1-й час (минималка): ${formatMoney(tariffs.firstHourRate)} лей × ${state.hourlyLoadersCount} чел. = ${formatMoney(calc.firstHourTotal)} лей`,
+      tr(
+        lang,
+        `   • 1-й час (минималка): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`,
+        `   • Prima oră (tarif minim): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`
+      ),
     ];
 
     if (calc.subsequentMinutes > 0) {
       const subPerLoader = calc.subsequentTotal / state.hourlyLoadersCount;
       lines.push(
-        `   • Последующее время (${formatDuration(calc.subsequentMinutes)}, тариф ${formatMoney(tariffs.subsequentHourRate)} лей/ч): ${formatMoney(subPerLoader)} лей × ${state.hourlyLoadersCount} чел. = ${formatMoney(calc.subsequentTotal)} лей`
+        tr(
+          lang,
+          `   • Последующее время (${formatDuration(calc.subsequentMinutes, lang)}, тариф ${formatMoney(tariffs.subsequentHourRate)} ${cur}/ч): ${formatMoney(subPerLoader)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.subsequentTotal)} ${cur}`,
+          `   • Timp ulterior (${formatDuration(calc.subsequentMinutes, lang)}, tarif ${formatMoney(tariffs.subsequentHourRate)} ${cur}/h): ${formatMoney(subPerLoader)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.subsequentTotal)} ${cur}`
+        )
       );
     }
 
     if (calc.walkUpTotal > 0) {
-      const walkTimeStr = formatDuration(calc.walkUpBilledMinutes);
+      const walkTimeStr = formatDuration(calc.walkUpBilledMinutes, lang);
       if (calc.elevatorMinutes > 0) {
         lines.push(
-          `   • Условия работы: ${formatDuration(calc.elevatorMinutes)} на лифте + ${walkTimeStr} пешком на ${state.walkUpFloor}-й этаж`
+          tr(
+            lang,
+            `   • Условия работы: ${formatDuration(calc.elevatorMinutes, lang)} на лифте + ${walkTimeStr} пешком на ${state.walkUpFloor}-й этаж`,
+            `   • Condiții de lucru: ${formatDuration(calc.elevatorMinutes, lang)} cu liftul + ${walkTimeStr} pe jos până la etajul ${state.walkUpFloor}`
+          )
         );
       } else {
         lines.push(
-          `   • Условия работы: ${walkTimeStr} пешком без лифта на ${state.walkUpFloor}-й этаж`
+          tr(
+            lang,
+            `   • Условия работы: ${walkTimeStr} пешком без лифта на ${state.walkUpFloor}-й этаж`,
+            `   • Condiții de lucru: ${walkTimeStr} pe jos fără lift până la etajul ${state.walkUpFloor}`
+          )
         );
       }
       lines.push(
-        `   • Доплата за этажность без лифта (${state.walkUpFloor} эт., ${walkTimeStr} пешком): ${formatMoney(calc.walkUpTotal)} лей`
+        tr(
+          lang,
+          `   • Доплата за этажность без лифта (${state.walkUpFloor} ${floorUnit}, ${walkTimeStr} пешком): ${formatMoney(calc.walkUpTotal)} ${cur}`,
+          `   • Adaos pentru etaje fără lift (${state.walkUpFloor} ${floorUnit}, ${walkTimeStr} pe jos): ${formatMoney(calc.walkUpTotal)} ${cur}`
+        )
       );
     }
 
     sections.push({
-      title: `Почасовая работа (${state.hourlyLoadersCount} грузч., время: ${timeHeader}):`,
+      title: tr(
+        lang,
+        `Почасовая работа (${state.hourlyLoadersCount} ${loaderUnit}, время: ${timeHeader}):`,
+        `Lucru pe oră (${state.hourlyLoadersCount} ${loaderUnit}, timp: ${timeHeader}):`
+      ),
       lines,
     });
   }
 
-  // 2. Стройматериалы и вынос мусора
+  // 2. Стройматериалы и вынос мусора / Materiale de construcție și evacuare moloz
   if (calc.materialsTotal > 0) {
     const mFloor = Math.max(1, state.materialsFloor);
     const lines: string[] = [];
     if (calc.bags30Total > 0) {
       lines.push(
-        `   • Мешки до 30 кг: ${state.bags30.qty} шт. × ${mFloor} эт. × ${formatMoney(state.bags30.price)} лей = ${formatMoney(calc.bags30Total)} лей`
+        tr(
+          lang,
+          `   • Мешки до 30 кг: ${state.bags30.qty} ${pcsUnit} × ${mFloor} ${floorUnit} × ${formatMoney(state.bags30.price)} ${cur} = ${formatMoney(calc.bags30Total)} ${cur}`,
+          `   • Saci până la 30 kg: ${state.bags30.qty} ${pcsUnit} × ${mFloor} ${floorUnit} × ${formatMoney(state.bags30.price)} ${cur} = ${formatMoney(calc.bags30Total)} ${cur}`
+        )
       );
     }
     if (calc.bags40Total > 0) {
       lines.push(
-        `   • Мешки от 40 кг и выше: ${state.bags40.qty} шт. × ${mFloor} эт. × ${formatMoney(state.bags40.price)} лей = ${formatMoney(calc.bags40Total)} лей`
+        tr(
+          lang,
+          `   • Мешки от 40 кг и выше: ${state.bags40.qty} ${pcsUnit} × ${mFloor} ${floorUnit} × ${formatMoney(state.bags40.price)} ${cur} = ${formatMoney(calc.bags40Total)} ${cur}`,
+          `   • Saci de la 40 kg și mai mult: ${state.bags40.qty} ${pcsUnit} × ${mFloor} ${floorUnit} × ${formatMoney(state.bags40.price)} ${cur} = ${formatMoney(calc.bags40Total)} ${cur}`
+        )
       );
     }
     if (calc.drywallTotal > 0) {
       lines.push(
-        `   • Листы гипсокартона: ${state.drywall.qty} шт. × ${mFloor} эт. × ${formatMoney(state.drywall.price)} лей = ${formatMoney(calc.drywallTotal)} лей`
+        tr(
+          lang,
+          `   • Листы гипсокартона: ${state.drywall.qty} ${pcsUnit} × ${mFloor} ${floorUnit} × ${formatMoney(state.drywall.price)} ${cur} = ${formatMoney(calc.drywallTotal)} ${cur}`,
+          `   • Foi de gips-carton: ${state.drywall.qty} ${pcsUnit} × ${mFloor} ${floorUnit} × ${formatMoney(state.drywall.price)} ${cur} = ${formatMoney(calc.drywallTotal)} ${cur}`
+        )
       );
     }
     sections.push({
-      title: `Стройматериалы и вынос мусора (${state.materialsLoadersCount} грузч., ${mFloor} эт.):`,
+      title: tr(
+        lang,
+        `Стройматериалы и вынос мусора (${state.materialsLoadersCount} ${loaderUnit}, ${mFloor} ${floorUnit}):`,
+        `Materiale de construcție și evacuare moloz (${state.materialsLoadersCount} ${loaderUnit}, ${mFloor} ${floorUnit}):`
+      ),
       lines,
     });
   }
 
-  // 3. Подъём рубероида
+  // 3. Подъём рубероида / Ridicare ruberoid
   if (calc.roofingTotal > 0) {
     const lines: string[] = [];
     if (calc.roofingRollsTotal > 0) {
       lines.push(
-        `   • ${state.rollsCount} рул. × ${state.roofingFloor} эт. × ${formatMoney(tariffs.roofingPerRollFloorRate)} лей = ${formatMoney(calc.roofingRollsTotal)} лей`
+        `   • ${state.rollsCount} ${rollUnit} × ${state.roofingFloor} ${floorUnit} × ${formatMoney(tariffs.roofingPerRollFloorRate)} ${cur} = ${formatMoney(calc.roofingRollsTotal)} ${cur}`
       );
     }
     if (calc.roofingAccessTotal > 0) {
       lines.push(
-        `   • Подъём на крышу (${state.roofingLoadersCount} чел. × ${formatMoney(state.roofAccessFeePerLoader)} лей) = ${formatMoney(calc.roofingAccessTotal)} лей`
+        tr(
+          lang,
+          `   • Подъём на крышу (${state.roofingLoadersCount} ${personUnit} × ${formatMoney(state.roofAccessFeePerLoader)} ${cur}) = ${formatMoney(calc.roofingAccessTotal)} ${cur}`,
+          `   • Ridicare pe acoperiș (${state.roofingLoadersCount} ${personUnit} × ${formatMoney(state.roofAccessFeePerLoader)} ${cur}) = ${formatMoney(calc.roofingAccessTotal)} ${cur}`
+        )
       );
     }
     sections.push({
-      title: `Подъём рубероида (${state.roofingLoadersCount} грузч.):`,
+      title: tr(
+        lang,
+        `Подъём рубероида (${state.roofingLoadersCount} ${loaderUnit}):`,
+        `Ridicare ruberoid (${state.roofingLoadersCount} ${loaderUnit}):`
+      ),
       lines,
     });
   }
 
-  // 4. Перенос пианино
+  // 4. Перенос пианино / Transportare pianină
   if (calc.pianoTotal > 0) {
     sections.push({
-      title: 'Перенос пианино:',
+      title: tr(lang, 'Перенос пианино:', 'Transportare pianină:'),
       lines: [
-        `   • Расчёт по нормативу нагрузки ${state.pianoNorm} чел. (факт. исполнителей: ${state.heavyLoadersCount} чел.)`,
-        `   • База (с 1-го на 1-й этаж): ${formatMoney(tariffs.pianoBaseRate)} лей × ${state.pianoNorm} = ${formatMoney(calc.pianoBaseTotal)} лей`,
-        `   • Этажность (${state.pianoTotalFloors} эт. суммарно): ${state.pianoTotalFloors} эт. × ${formatMoney(tariffs.pianoFloorRate)} лей × ${state.pianoNorm} = ${formatMoney(calc.pianoFloorsTotal)} лей`,
-        `   • Итого по позиции = ${formatMoney(calc.pianoTotal)} лей`,
+        tr(
+          lang,
+          `   • Расчёт по нормативу нагрузки ${state.pianoNorm} ${personUnit} (факт. исполнителей: ${state.heavyLoadersCount} ${personUnit})`,
+          `   • Calcul conform normei de sarcină ${state.pianoNorm} ${personUnit} (hamali efectivi: ${state.heavyLoadersCount} ${personUnit})`
+        ),
+        tr(
+          lang,
+          `   • База (с 1-го на 1-й этаж): ${formatMoney(tariffs.pianoBaseRate)} ${cur} × ${state.pianoNorm} = ${formatMoney(calc.pianoBaseTotal)} ${cur}`,
+          `   • Bază (de la etajul 1 la etajul 1): ${formatMoney(tariffs.pianoBaseRate)} ${cur} × ${state.pianoNorm} = ${formatMoney(calc.pianoBaseTotal)} ${cur}`
+        ),
+        tr(
+          lang,
+          `   • Этажность (${state.pianoTotalFloors} ${floorUnit} суммарно): ${state.pianoTotalFloors} ${floorUnit} × ${formatMoney(tariffs.pianoFloorRate)} ${cur} × ${state.pianoNorm} = ${formatMoney(calc.pianoFloorsTotal)} ${cur}`,
+          `   • Etaje (${state.pianoTotalFloors} ${floorUnit} în total): ${state.pianoTotalFloors} ${floorUnit} × ${formatMoney(tariffs.pianoFloorRate)} ${cur} × ${state.pianoNorm} = ${formatMoney(calc.pianoFloorsTotal)} ${cur}`
+        ),
+        tr(
+          lang,
+          `   • Итого по позиции = ${formatMoney(calc.pianoTotal)} ${cur}`,
+          `   • Total poziție = ${formatMoney(calc.pianoTotal)} ${cur}`
+        ),
       ],
     });
   }
 
-  // 4b. Тяжёлые грузы и сборка мебели (договорные позиции)
+  // 4b. Тяжёлые грузы и сборка мебели / Greutăți (> 80 kg) și asamblare mobilă
   if (calc.heavyItemsTotal > 0) {
     const activeItems = state.heavyItems.filter((i) => i.price > 0);
     sections.push({
-      title: `Тяжёлые грузы (> 80 кг) и сборка мебели (${state.heavyLoadersCount} грузч.):`,
+      title: tr(
+        lang,
+        `Тяжёлые грузы (> 80 кг) и сборка мебели (${state.heavyLoadersCount} ${loaderUnit}):`,
+        `Greutăți (> 80 kg) și asamblare mobilă (${state.heavyLoadersCount} ${loaderUnit}):`
+      ),
       lines: activeItems.map(
         (item) =>
-          `   • ${item.title.trim() || 'Договорная работа'}: ${formatMoney(item.price)} лей`
+          `   • ${item.title.trim() || tr(lang, 'Договорная работа', 'Lucrare negociată')}: ${formatMoney(item.price)} ${cur}`
       ),
     });
   }
 
-  // 5. Надбавки
+  // 5. Надбавки / Adaosuri
   if (calc.multiplierActive && calc.baseWorksTotal > 0) {
     sections.push({
-      title: `Тариф ×${calc.multiplierValue} (ночь / выходной): базовая стоимость работ ${formatMoney(calc.baseWorksTotal)} × ${calc.multiplierValue} = ${formatMoney(calc.multipliedBaseWorksTotal)} лей`,
+      title: tr(
+        lang,
+        `Тариф ×${calc.multiplierValue} (ночь / выходной): базовая стоимость работ ${formatMoney(calc.baseWorksTotal)} × ${calc.multiplierValue} = ${formatMoney(calc.multipliedBaseWorksTotal)} ${cur}`,
+        `Tarif ×${calc.multiplierValue} (noapte / weekend): costul de bază al lucrărilor ${formatMoney(calc.baseWorksTotal)} × ${calc.multiplierValue} = ${formatMoney(calc.multipliedBaseWorksTotal)} ${cur}`
+      ),
       lines: [],
     });
   }
 
   if (calc.suburbTotal > 0) {
     sections.push({
-      title: `Пригород Кишинёва (${calc.suburbLoadersCount} чел. × ${formatMoney(tariffs.suburbPerLoaderRate)} лей): ${formatMoney(calc.suburbTotal)} лей`,
+      title: tr(
+        lang,
+        `Пригород Кишинёва (${calc.suburbLoadersCount} ${personUnit} × ${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}): ${formatMoney(calc.suburbTotal)} ${cur}`,
+        `Suburbia Chișinău (${calc.suburbLoadersCount} ${personUnit} × ${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}): ${formatMoney(calc.suburbTotal)} ${cur}`
+      ),
       lines: [],
     });
   }
@@ -557,59 +666,180 @@ export function formatEstimateText(
   });
 
   if (bodyLines.length === 0) {
-    bodyLines.push('Работы не выбраны');
+    bodyLines.push(tr(lang, 'Работы не выбраны', 'Nu au fost selectate lucrări'));
   }
 
   return [
-    'СМЕТА-РАСЧЁТ УСЛУГ ГРУЗЧИКОВ',
-    `Дата: ${formatDateRU(state.selectedDate)}`,
+    tr(lang, 'СМЕТА-РАСЧЁТ УСЛУГ ГРУЗЧИКОВ', 'DEVIZ DE CALCUL SERVICII HAMALI'),
+    `${tr(lang, 'Дата', 'Data')}: ${formatDateRU(state.selectedDate)}`,
     '----------------------------------------',
     ...bodyLines,
     '----------------------------------------',
-    `ИТОГО К ОПЛАТЕ: ${formatMoney(calc.grandTotal)} лей`,
+    `${tr(lang, 'ИТОГО К ОПЛАТЕ', 'TOTAL DE PLATĂ')}: ${formatMoney(calc.grandTotal)} ${cur}`,
   ].join('\n');
 }
 
 export function buildOrderSummaryLabel(
   state: CalculatorState,
-  calc: CalculationResult
+  calc: CalculationResult,
+  lang: AppLanguage = 'ru'
 ): string {
+  const personUnit = tr(lang, 'чел.', 'pers.');
+  const floorUnit = tr(lang, 'эт.', 'et.');
+  const rollUnit = tr(lang, 'рул.', 'rol.');
   const parts: string[] = [];
   if (calc.hourlyTotal > 0) {
     parts.push(
-      `Почасовая (${formatDuration(calc.rawTotalMinutes)}, ${state.hourlyLoadersCount} чел.)`
+      tr(
+        lang,
+        `Почасовая (${formatDuration(calc.rawTotalMinutes, lang)}, ${state.hourlyLoadersCount} ${personUnit})`,
+        `Lucru pe oră (${formatDuration(calc.rawTotalMinutes, lang)}, ${state.hourlyLoadersCount} ${personUnit})`
+      )
     );
   }
   if (calc.materialsTotal > 0) {
     parts.push(
-      `Стройматериалы (${state.materialsFloor} эт., ${state.materialsLoadersCount} чел.)`
+      tr(
+        lang,
+        `Стройматериалы (${state.materialsFloor} ${floorUnit}, ${state.materialsLoadersCount} ${personUnit})`,
+        `Materiale de construcție (${state.materialsFloor} ${floorUnit}, ${state.materialsLoadersCount} ${personUnit})`
+      )
     );
   }
   if (calc.roofingTotal > 0) {
     parts.push(
-      `Рубероид (${state.rollsCount} рул., ${state.roofingLoadersCount} чел.)`
+      tr(
+        lang,
+        `Рубероид (${state.rollsCount} ${rollUnit}, ${state.roofingLoadersCount} ${personUnit})`,
+        `Ruberoid (${state.rollsCount} ${rollUnit}, ${state.roofingLoadersCount} ${personUnit})`
+      )
     );
   }
   if (calc.pianoTotal > 0) {
     parts.push(
-      `Пианино (${state.pianoTotalFloors} эт., ${state.heavyLoadersCount} чел.)`
+      tr(
+        lang,
+        `Пианино (${state.pianoTotalFloors} ${floorUnit}, ${state.heavyLoadersCount} ${personUnit})`,
+        `Pianină (${state.pianoTotalFloors} ${floorUnit}, ${state.heavyLoadersCount} ${personUnit})`
+      )
     );
   }
   if (calc.heavyItemsTotal > 0) {
     parts.push(
-      `Тяжести/сборка (${state.heavyItems.filter((i) => i.price > 0).length})`
+      tr(
+        lang,
+        `Тяжести/сборка (${state.heavyItems.filter((i) => i.price > 0).length})`,
+        `Greutăți/asamblare (${state.heavyItems.filter((i) => i.price > 0).length})`
+      )
     );
   }
   if (calc.multiplierActive && calc.baseWorksTotal > 0) {
-    parts.push(`Тариф ×${calc.multiplierValue}`);
+    parts.push(
+      tr(
+        lang,
+        `Тариф ×${calc.multiplierValue}`,
+        `Tarif ×${calc.multiplierValue}`
+      )
+    );
   }
   if (calc.suburbTotal > 0) {
-    parts.push('Пригород');
+    parts.push(tr(lang, 'Пригород', 'Suburbie'));
   }
   if (calc.roofingAccessTotal > 0) {
-    parts.push('Крыша');
+    parts.push(tr(lang, 'Крыша', 'Acoperiș'));
   }
-  return parts.length > 0 ? parts.join(' · ') : 'Заказ грузчика';
+  return parts.length > 0
+    ? parts.join(' · ')
+    : tr(lang, 'Заказ грузчика', 'Comandă hamal');
+}
+
+export function formatIncomeEntrySummary(
+  entry: IncomeEntry,
+  lang: AppLanguage
+): string {
+  const details = entry.details;
+  if (!details) {
+    if (
+      lang === 'ro' &&
+      (entry.summary === 'Запись вручную' || entry.summary === 'Заказ')
+    ) {
+      return entry.summary === 'Запись вручную'
+        ? 'Adăugat manual'
+        : 'Comandă';
+    }
+    if (
+      lang === 'ru' &&
+      (entry.summary === 'Adăugat manual' || entry.summary === 'Comandă')
+    ) {
+      return entry.summary === 'Adăugat manual' ? 'Запись вручную' : 'Заказ';
+    }
+    return entry.summary;
+  }
+
+  const personUnit = tr(lang, 'чел.', 'pers.');
+  const floorUnit = tr(lang, 'эт.', 'et.');
+  const rollUnit = tr(lang, 'рул.', 'rol.');
+  const loaders = Math.max(1, details.loadersCount || entry.loadersCount || 2);
+  const parts: string[] = [];
+
+  if (details.workType === 'hourly') {
+    const mins = (details.hours ?? 1) * 60 + (details.minutes ?? 0);
+    parts.push(
+      tr(
+        lang,
+        `Почасовая (${formatDuration(mins, lang)}, ${loaders} ${personUnit})`,
+        `Lucru pe oră (${formatDuration(mins, lang)}, ${loaders} ${personUnit})`
+      )
+    );
+  } else if (details.workType === 'materials') {
+    parts.push(
+      tr(
+        lang,
+        `Стройматериалы (${details.materialsFloor ?? 1} ${floorUnit}, ${loaders} ${personUnit})`,
+        `Materiale de construcție (${details.materialsFloor ?? 1} ${floorUnit}, ${loaders} ${personUnit})`
+      )
+    );
+  } else if (details.workType === 'roofing') {
+    parts.push(
+      tr(
+        lang,
+        `Рубероид (${details.rollsCount ?? 0} ${rollUnit}, ${loaders} ${personUnit})`,
+        `Ruberoid (${details.rollsCount ?? 0} ${rollUnit}, ${loaders} ${personUnit})`
+      )
+    );
+  } else if (details.workType === 'piano') {
+    if (details.pianoEnabled) {
+      parts.push(
+        tr(
+          lang,
+          `Пианино (${details.pianoTotalFloors ?? 0} ${floorUnit}, ${loaders} ${personUnit})`,
+          `Pianină (${details.pianoTotalFloors ?? 0} ${floorUnit}, ${loaders} ${personUnit})`
+        )
+      );
+    }
+    const heavyCount = (details.heavyItems || []).filter((i) => i.price > 0).length;
+    if (heavyCount > 0) {
+      parts.push(
+        tr(
+          lang,
+          `Тяжести/сборка (${heavyCount})`,
+          `Greutăți/asamblare (${heavyCount})`
+        )
+      );
+    }
+  }
+
+  if (entry.doubleRateEnabled || details.doubleRateEnabled) {
+    parts.push(tr(lang, 'Тариф ×2', 'Tarif ×2'));
+  }
+  if (entry.suburbEnabled || details.suburbEnabled) {
+    parts.push(tr(lang, 'Пригород', 'Suburbie'));
+  }
+  if (entry.roofAccessEnabled || details.roofAccessEnabled) {
+    parts.push(tr(lang, 'Крыша', 'Acoperiș'));
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : entry.summary;
 }
 
 export function extractPrimaryIncomeDetails(
@@ -735,7 +965,8 @@ export function buildCalculatorStateFromDetails(
 
 export function buildIncomeEntryFromCalculator(
   state: CalculatorState,
-  calc: CalculationResult
+  calc: CalculationResult,
+  lang: AppLanguage = 'ru'
 ): Omit<IncomeEntry, 'id' | 'createdAt'> {
   const trimmedTipsComment = calc.combinedTipsComment.trim();
   const trimmedOrderComment = state.orderComment.trim();
@@ -745,7 +976,7 @@ export function buildIncomeEntryFromCalculator(
     date: state.selectedDate,
     amount: calc.myShareTotal,
     orderTotal: calc.grandTotal,
-    summary: buildOrderSummaryLabel(state, calc),
+    summary: buildOrderSummaryLabel(state, calc, lang),
     ...(calc.tipsTotal > 0 ? { tipsTotal: calc.tipsTotal } : {}),
     ...(calc.tipsPerLoader > 0 ? { tipsPerLoader: calc.tipsPerLoader } : {}),
     ...(trimmedTipsComment ? { tipsComment: trimmedTipsComment } : {}),

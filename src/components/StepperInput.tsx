@@ -1,6 +1,8 @@
 import React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { NumericInput } from './NumericInput';
+import type { AppLanguage } from '../types/calculator';
+import { tr } from '../utils/i18n';
 
 interface StepperInputProps {
   label?: string;
@@ -11,6 +13,7 @@ interface StepperInputProps {
   step?: number;
   suffix?: string;
   compact?: boolean;
+  lang?: AppLanguage;
 }
 
 export const StepperInput: React.FC<StepperInputProps> = ({
@@ -22,7 +25,14 @@ export const StepperInput: React.FC<StepperInputProps> = ({
   step = 1,
   suffix,
   compact = false,
+  lang,
 }) => {
+  const effectiveLang: AppLanguage =
+    lang ??
+    (typeof document !== 'undefined' && document.documentElement.lang === 'ro'
+      ? 'ro'
+      : 'ru');
+
   const handleDecrement = () => {
     const next = Math.max(min, value - step);
     onChange(next);
@@ -45,7 +55,11 @@ export const StepperInput: React.FC<StepperInputProps> = ({
           type="button"
           onClick={handleDecrement}
           disabled={value <= min}
-          aria-label={label ? `Уменьшить ${label}` : 'Уменьшить'}
+          aria-label={
+            label
+              ? `${tr(effectiveLang, 'Уменьшить', 'Micșorează')} ${label}`
+              : tr(effectiveLang, 'Уменьшить', 'Micșorează')
+          }
           className={`${btnSize} flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 shadow-xs border border-slate-200 transition-transform duration-100 active:scale-95 disabled:opacity-35 disabled:active:scale-100 hover:bg-slate-100`}
         >
           <Minus className="h-5 w-5 stroke-[2.5]" />
@@ -58,7 +72,7 @@ export const StepperInput: React.FC<StepperInputProps> = ({
             min={min}
             max={max}
             placeholder={String(min)}
-            ariaLabel={label || 'Значение'}
+            ariaLabel={label || tr(effectiveLang, 'Значение', 'Valoare')}
             className="w-14 bg-transparent text-center font-mono text-lg font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none"
           />
           {suffix && (
@@ -72,7 +86,11 @@ export const StepperInput: React.FC<StepperInputProps> = ({
           type="button"
           onClick={handleIncrement}
           disabled={value >= max}
-          aria-label={label ? `Увеличить ${label}` : 'Увеличить'}
+          aria-label={
+            label
+              ? `${tr(effectiveLang, 'Увеличить', 'Mărește')} ${label}`
+              : tr(effectiveLang, 'Увеличить', 'Mărește')
+          }
           className={`${btnSize} flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs transition-transform duration-100 active:scale-95 disabled:opacity-35 disabled:active:scale-100 hover:bg-slate-800`}
         >
           <Plus className="h-5 w-5 stroke-[2.5]" />

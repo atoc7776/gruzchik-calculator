@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, X } from 'lucide-react';
+import { AppLanguage } from '../types/calculator';
+import { tr } from '../utils/i18n';
 import { MessengerShareButtons } from './MessengerShareButtons';
 
 interface EstimateModalProps {
+  lang: AppLanguage;
   isOpen: boolean;
   estimateText: string;
   initialCopied: boolean;
@@ -10,6 +13,7 @@ interface EstimateModalProps {
 }
 
 export const EstimateModal: React.FC<EstimateModalProps> = ({
+  lang,
   isOpen,
   estimateText,
   initialCopied,
@@ -41,18 +45,26 @@ export const EstimateModal: React.FC<EstimateModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              Смета для клиента
+              {tr(lang, 'Смета для клиента', 'Deviz pentru client')}
             </h2>
             <p className="text-xs text-slate-500">
               {initialCopied || copied
-                ? 'Текст сметы скопирован в буфер обмена'
-                : 'Готовый текст для отправки клиенту в мессенджер'}
+                ? tr(
+                    lang,
+                    'Текст сметы скопирован в буфер обмена',
+                    'Textul devizului a fost copiat în memorie'
+                  )
+                : tr(
+                    lang,
+                    'Готовый текст для отправки клиенту в мессенджер',
+                    'Text gata de trimis clientului pe mesagerie'
+                  )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть смету"
+            aria-label={tr(lang, 'Закрыть смету', 'Închide devizul')}
             className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-5 w-5" />
@@ -67,6 +79,7 @@ export const EstimateModal: React.FC<EstimateModalProps> = ({
 
         <div className="space-y-2.5 border-t border-slate-100 px-5 py-4 pb-safe">
           <MessengerShareButtons
+            lang={lang}
             estimateText={estimateText}
             variant="labeled"
           />
@@ -80,12 +93,14 @@ export const EstimateModal: React.FC<EstimateModalProps> = ({
               {copied ? (
                 <>
                   <Check className="h-4 w-4 text-emerald-400" />
-                  <span>Скопировано</span>
+                  <span>{tr(lang, 'Скопировано', 'Copiat')}</span>
                 </>
               ) : (
                 <>
                   <Copy className="h-4 w-4" />
-                  <span>Скопировать текст</span>
+                  <span>
+                    {tr(lang, 'Скопировать текст', 'Copiază textul')}
+                  </span>
                 </>
               )}
             </button>
@@ -94,7 +109,7 @@ export const EstimateModal: React.FC<EstimateModalProps> = ({
               onClick={onClose}
               className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
-              Закрыть
+              {tr(lang, 'Закрыть', 'Închide')}
             </button>
           </div>
         </div>

@@ -22,7 +22,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { IncomeEntry, TariffSettings } from '../types/calculator';
+import { AppLanguage, IncomeEntry, TariffSettings } from '../types/calculator';
 import { EditIncomeEntryModal } from './EditIncomeEntryModal';
 import {
   canShareBackupFile,
@@ -35,11 +35,20 @@ import {
 } from '../utils/backup';
 import {
   formatDateRU,
+  formatIncomeEntrySummary,
   formatMoney,
   getTodayLocalISO,
 } from '../utils/calculations';
+import {
+  getCurrency,
+  MONTH_NAMES_BY_LANG,
+  MONTH_SHORT_BY_LANG,
+  tr,
+  WEEKDAYS_BY_LANG,
+} from '../utils/i18n';
 
 interface IncomeDiaryViewProps {
+  lang: AppLanguage;
   entries: IncomeEntry[];
   tariffs: TariffSettings;
   onAddEntry: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
@@ -52,38 +61,6 @@ interface IncomeDiaryViewProps {
   ) => void;
   onNotify: (message: string) => void;
 }
-
-const MONTH_NAMES = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-];
-
-const MONTH_SHORT = [
-  'Янв',
-  'Фев',
-  'Мар',
-  'Апр',
-  'Май',
-  'Июн',
-  'Июл',
-  'Авг',
-  'Сен',
-  'Окт',
-  'Ноя',
-  'Дек',
-];
-
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -102,6 +79,7 @@ function diffDaysInclusive(startISO: string, endISO: string): number {
 }
 
 export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
+  lang,
   entries,
   tariffs,
   onAddEntry,
@@ -110,6 +88,12 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   onImportBackup,
   onNotify,
 }) => {
+  const cur = getCurrency(lang);
+  const personUnit = tr(lang, 'чел.', 'pers.');
+  const monthNames = MONTH_NAMES_BY_LANG[lang];
+  const monthShort = MONTH_SHORT_BY_LANG[lang];
+  const weekdays = WEEKDAYS_BY_LANG[lang];
+
   const todayISO = getTodayLocalISO();
   const [todayY, todayM] = todayISO.split('-').map(Number);
 
@@ -327,12 +311,12 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
         }
       }
     }
-    return MONTH_SHORT.map((name, idx) => ({
+    return monthShort.map((name, idx) => ({
       name,
       monthIndex: idx,
       amount: sums[idx],
     }));
-  }, [entries, yearPrefix]);
+  }, [entries, yearPrefix, monthShort]);
 
   const selectedDayInfo = byDate.get(selectedDate) ?? { total: 0, items: [] };
 
@@ -368,7 +352,8 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
     onAddEntry({
       date: selectedDate,
       amount: amt,
-      summary: manualSummary.trim() || 'Запись вручную',
+      summary:
+        manualSummary.trim() || tr(lang, 'Запись вручную', 'Adăugat manual'),
       ...(trimmedOrderComment ? { orderComment: trimmedOrderComment } : {}),
     });
     setManualAmount('');
@@ -383,44 +368,73 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-semibold text-slate-500">
-            {MONTH_NAMES[viewMonth]} {viewYear}
+            {monthNames[viewMonth]} {viewYear}
           </div>
           <div className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">
-            {formatMoney(monthStats.total)} лей
+            {formatMoney(monthStats.total)} {cur}
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
-            {monthStats.count} заказ. · {monthStats.activeDays} раб. дн.
-            {monthStats.calendarDays > 0
-              ? ` из ${monthStats.calendarDays} календ.`
-              : ''}
+            {tr(
+              lang,
+              `${monthStats.count} заказ. · ${monthStats.activeDays} раб. дн.${
+                monthStats.calendarDays > 0
+                  ? ` из ${monthStats.calendarDays} календ.`
+                  : ''
+              }`,
+              `${monthStats.count} comenzi · ${monthStats.activeDays} zile lucr.${
+                monthStats.calendarDays > 0
+                  ? ` din ${monthStats.calendarDays} calend.`
+                  : ''
+              }`
+            )}
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-semibold text-slate-500">
-            В среднем в день (календарный)
+            {tr(
+              lang,
+              'В среднем в день (календарный)',
+              'Media pe zi (calendaristic)'
+            )}
           </div>
           <div className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-emerald-700 tabular-nums">
-            {formatMoney(monthStats.avgPerCalendarDay)} лей
+            {formatMoney(monthStats.avgPerCalendarDay)} {cur}
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
             {monthStats.calendarDays > 0
-              ? `За ${monthStats.calendarDays} календ. дн. (с ${formatDateRU(monthStats.periodStartISO).slice(0, 5)}) · заказ: ${formatMoney(monthStats.avgPerOrder)} лей`
-              : 'Заказов за этот месяц пока нет'}
+              ? tr(
+                  lang,
+                  `За ${monthStats.calendarDays} календ. дн. (с ${formatDateRU(monthStats.periodStartISO).slice(0, 5)}) · заказ: ${formatMoney(monthStats.avgPerOrder)} ${cur}`,
+                  `Pentru ${monthStats.calendarDays} zile calend. (din ${formatDateRU(monthStats.periodStartISO).slice(0, 5)}) · comandă: ${formatMoney(monthStats.avgPerOrder)} ${cur}`
+                )
+              : tr(
+                  lang,
+                  'Заказов за этот месяц пока нет',
+                  'Nu există comenzi în această lună'
+                )}
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-semibold text-slate-500">
-            Итого за {viewYear} год
+            {tr(lang, `Итого за ${viewYear} год`, `Total pentru anul ${viewYear}`)}
           </div>
           <div className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">
-            {formatMoney(yearStats.total)} лей
+            {formatMoney(yearStats.total)} {cur}
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
             {yearStats.calendarDays > 0
-              ? `${yearStats.count} заказ. · в день: ${formatMoney(yearStats.avgPerCalendarDay)} лей (${yearStats.calendarDays} дн.)`
-              : 'Всего 0 записей за год'}
+              ? tr(
+                  lang,
+                  `${yearStats.count} заказ. · в день: ${formatMoney(yearStats.avgPerCalendarDay)} ${cur} (${yearStats.calendarDays} дн.)`,
+                  `${yearStats.count} comenzi · pe zi: ${formatMoney(yearStats.avgPerCalendarDay)} ${cur} (${yearStats.calendarDays} zile)`
+                )
+              : tr(
+                  lang,
+                  'Всего 0 записей за год',
+                  'Total 0 înregistrări pe an'
+                )}
           </div>
         </div>
       </div>
@@ -434,18 +448,18 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               <button
                 type="button"
                 onClick={handlePrevMonth}
-                aria-label="Предыдущий месяц"
+                aria-label={tr(lang, 'Предыдущий месяц', 'Luna precedentă')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
               <h2 className="min-w-[140px] text-center text-base font-bold text-slate-900">
-                {MONTH_NAMES[viewMonth]} {viewYear}
+                {monthNames[viewMonth]} {viewYear}
               </h2>
               <button
                 type="button"
                 onClick={handleNextMonth}
-                aria-label="Следующий месяц"
+                aria-label={tr(lang, 'Следующий месяц', 'Luna următoare')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
               >
                 <ChevronRight className="h-5 w-5" />
@@ -457,12 +471,12 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               onClick={handleGoToday}
               className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
-              Сегодня
+              {tr(lang, 'Сегодня', 'Azi')}
             </button>
           </div>
 
           <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-400 pb-2">
-            {WEEKDAYS.map((wd) => (
+            {weekdays.map((wd) => (
               <div key={wd}>{wd}</div>
             ))}
           </div>
@@ -532,13 +546,17 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               </h3>
             </div>
             <span className="font-mono text-base font-extrabold text-emerald-700 tabular-nums shrink-0">
-              {formatMoney(selectedDayInfo.total)} лей
+              {formatMoney(selectedDayInfo.total)} {cur}
             </span>
           </div>
 
           {selectedDayInfo.items.length === 0 ? (
             <div className="py-6 text-center text-sm text-slate-500">
-              За этот день пока нет записей о доходе.
+              {tr(
+                lang,
+                'За этот день пока нет записей о доходе.',
+                'Nu există încă înregistrări de venit pentru această zi.'
+              )}
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -560,7 +578,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="text-sm font-semibold text-slate-900 break-words">
-                        {item.summary}
+                        {formatIncomeEntrySummary(item, lang)}
                       </div>
 
                       {(item.doubleRateEnabled ||
@@ -569,17 +587,17 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                         <div className="flex flex-wrap items-center gap-1">
                           {item.doubleRateEnabled && (
                             <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                              Тариф ×2
+                              {tr(lang, 'Тариф ×2', 'Tarif ×2')}
                             </span>
                           )}
                           {item.suburbEnabled && (
                             <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                              Пригород
+                              {tr(lang, 'Пригород', 'Suburbie')}
                             </span>
                           )}
                           {item.roofAccessEnabled && (
                             <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                              Крыша
+                              {tr(lang, 'Крыша', 'Acoperiș')}
                             </span>
                           )}
                         </div>
@@ -587,18 +605,27 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
 
                       <div className="text-xs text-slate-500">
                         {item.orderTotal
-                          ? `Заказ целиком: ${formatMoney(item.orderTotal)} лей`
-                          : 'Добавлено вручную'}
+                          ? tr(
+                              lang,
+                              `Заказ целиком: ${formatMoney(item.orderTotal)} ${cur}`,
+                              `Total comandă: ${formatMoney(item.orderTotal)} ${cur}`
+                            )
+                          : tr(lang, 'Добавлено вручную', 'Adăugat manual')}
                       </div>
 
                       {(tipsShareValue > 0 || tipsCommentText) && (
                         <div>
                           {tipsShareValue > 0 && (
                             <div className="text-xs font-semibold text-emerald-700">
-                              Чаевые: +{formatMoney(tipsShareValue)} лей/чел.
+                              {tr(lang, 'Чаевые', 'Bacșiș')}: +
+                              {formatMoney(tipsShareValue)} {cur}/{personUnit}
                               {item.tipsTotal &&
                               item.tipsTotal > tipsShareValue
-                                ? ` (всего ${formatMoney(item.tipsTotal)} лей)`
+                                ? tr(
+                                    lang,
+                                    ` (всего ${formatMoney(item.tipsTotal)} ${cur})`,
+                                    ` (total ${formatMoney(item.tipsTotal)} ${cur})`
+                                  )
                                 : ''}
                             </div>
                           )}
@@ -612,20 +639,24 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
 
                       {orderCommentText && (
                         <div className="text-xs text-slate-600 break-words">
-                          Заметка: {orderCommentText}
+                          {tr(lang, 'Заметка', 'Notă')}: {orderCommentText}
                         </div>
                       )}
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
                       <span className="mr-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
-                        +{formatMoney(item.amount)} лей
+                        +{formatMoney(item.amount)} {cur}
                       </span>
                       <button
                         type="button"
                         onClick={() => setEditingEntry(item)}
-                        aria-label="Редактировать запись"
-                        title="Редактировать"
+                        aria-label={tr(
+                          lang,
+                          'Редактировать запись',
+                          'Editează înregistrarea'
+                        )}
+                        title={tr(lang, 'Редактировать', 'Editează')}
                         className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                       >
                         <Pencil className="h-4 w-4" />
@@ -633,8 +664,12 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onDeleteEntry(item.id)}
-                        aria-label="Удалить запись"
-                        title="Удалить"
+                        aria-label={tr(
+                          lang,
+                          'Удалить запись',
+                          'Șterge înregistrarea'
+                        )}
+                        title={tr(lang, 'Удалить', 'Șterge')}
                         className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -653,7 +688,13 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
             >
               <Plus className="h-4 w-4" />
-              <span>Добавить запись вручную</span>
+              <span>
+                {tr(
+                  lang,
+                  'Добавить запись вручную',
+                  'Adaugă înregistrare manual'
+                )}
+              </span>
             </button>
           ) : (
             <form
@@ -668,14 +709,18 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   required
                   value={manualAmount}
                   onChange={(e) => setManualAmount(e.target.value)}
-                  placeholder="Сумма, лей"
+                  placeholder={tr(lang, 'Сумма, лей', 'Sumă, lei')}
                   className="h-11 rounded-xl border border-slate-300 px-3 font-mono text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
                 <input
                   type="text"
                   value={manualSummary}
                   onChange={(e) => setManualSummary(e.target.value)}
-                  placeholder="Описание (напр. Переезд)"
+                  placeholder={tr(
+                    lang,
+                    'Описание (напр. Переезд)',
+                    'Descriere (ex. Mutare)'
+                  )}
                   className="h-11 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
@@ -683,7 +728,11 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                 type="text"
                 value={manualOrderComment}
                 onChange={(e) => setManualOrderComment(e.target.value)}
-                placeholder="Комментарий к заказу (адрес, клиент — необязат.)"
+                placeholder={tr(
+                  lang,
+                  'Комментарий к заказу (адрес, клиент — необязат.)',
+                  'Comentariu la comandă (adresă, client — opțional)'
+                )}
                 className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
               />
               <div className="flex items-center gap-2">
@@ -691,14 +740,14 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   type="submit"
                   className="min-h-[44px] flex-1 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
                 >
-                  Сохранить
+                  {tr(lang, 'Сохранить', 'Salvează')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowManualForm(false)}
                   className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Отмена
+                  {tr(lang, 'Отмена', 'Anulează')}
                 </button>
               </div>
             </form>
@@ -713,15 +762,19 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           <div className="flex items-center justify-between gap-2 pb-4">
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                Доход по дням месяца
+                {tr(lang, 'Доход по дням месяца', 'Venit pe zile ale lunii')}
               </h3>
               <p className="text-xs text-slate-500">
-                {MONTH_NAMES[viewMonth]} {viewYear} · нажмите на столбец для
-                выбора дня
+                {monthNames[viewMonth]} {viewYear} ·{' '}
+                {tr(
+                  lang,
+                  'нажмите на столбец для выбора дня',
+                  'apăsați pe bară pentru a selecta ziua'
+                )}
               </p>
             </div>
             <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-              {formatMoney(monthStats.total)} лей
+              {formatMoney(monthStats.total)} {cur}
             </span>
           </div>
 
@@ -763,7 +816,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                           {formatDateRU(row.iso)}
                         </div>
                         <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                          {formatMoney(row.amount)} лей
+                          {formatMoney(row.amount)} {cur}
                         </div>
                       </div>
                     );
@@ -803,17 +856,25 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           <div className="flex items-center justify-between gap-2 pb-4">
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                Доход по 12 месяцам года
+                {tr(
+                  lang,
+                  'Доход по 12 месяцам года',
+                  'Venit pe cele 12 luni ale anului'
+                )}
               </h3>
               <p className="text-xs text-slate-500">
-                Сравнение заработка за {viewYear} год
+                {tr(
+                  lang,
+                  `Сравнение заработка за ${viewYear} год`,
+                  `Comparația venitului pentru anul ${viewYear}`
+                )}
               </p>
             </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setViewYear((y) => y - 1)}
-                aria-label="Предыдущий год"
+                aria-label={tr(lang, 'Предыдущий год', 'Anul precedent')}
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -824,7 +885,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setViewYear((y) => y + 1)}
-                aria-label="Следующий год"
+                aria-label={tr(lang, 'Следующий год', 'Anul următor')}
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -866,10 +927,10 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                     return (
                       <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md text-xs">
                         <div className="font-semibold text-slate-600">
-                          {MONTH_NAMES[row.monthIndex]} {viewYear}
+                          {monthNames[row.monthIndex]} {viewYear}
                         </div>
                         <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                          {formatMoney(row.amount)} лей
+                          {formatMoney(row.amount)} {cur}
                         </div>
                       </div>
                     );
@@ -914,21 +975,31 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </span>
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                Резервная копия и перенос данных
+                {tr(
+                  lang,
+                  'Резервная копия и перенос данных',
+                  'Copie de rezervă și transfer date'
+                )}
               </h3>
               <p className="text-xs text-slate-500">
-                Чтобы не потерять записи при удалении приложения или смене
-                телефона, сохраните файл на устройство или отправьте себе в
-                Telegram / облако.
+                {tr(
+                  lang,
+                  'Чтобы не потерять записи при удалении приложения или смене телефона, сохраните файл на устройство или отправьте себе в Telegram / облако.',
+                  'Pentru a nu pierde înregistrările la ștergerea aplicației sau schimbarea telefonului, salvați fișierul pe dispozitiv sau trimiteți-l în Telegram / cloud.'
+                )}
               </p>
             </div>
           </div>
           <div className="text-xs text-slate-500 whitespace-nowrap shrink-0">
-            Записей: <strong className="text-slate-900">{entries.length}</strong>{' '}
-            ·{' '}
+            {tr(lang, 'Записей:', 'Înregistrări:')}{' '}
+            <strong className="text-slate-900">{entries.length}</strong> ·{' '}
             {lastBackupAt
-              ? `Копия от ${formatDateRU(lastBackupAt.slice(0, 10))}`
-              : 'Копия ещё не делалась'}
+              ? tr(
+                  lang,
+                  `Копия от ${formatDateRU(lastBackupAt.slice(0, 10))}`,
+                  `Copie din ${formatDateRU(lastBackupAt.slice(0, 10))}`
+                )
+              : tr(lang, 'Копия ещё не делалась', 'Nu există încă o copie')}
           </div>
         </div>
 
@@ -938,25 +1009,49 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               type="button"
               onClick={async () => {
                 try {
-                  const res = await shareOrDownloadBackup(entries, tariffs);
+                  const res = await shareOrDownloadBackup(
+                    entries,
+                    tariffs,
+                    lang
+                  );
                   setLastBackupAt(res.timestamp);
                   onNotify(
                     res.shared
-                      ? 'Резервная копия отправлена'
-                      : 'Резервная копия скачана'
+                      ? tr(
+                          lang,
+                          'Резервная копия отправлена',
+                          'Copia de rezervă a fost trimisă'
+                        )
+                      : tr(
+                          lang,
+                          'Резервная копия скачана',
+                          'Copia de rezervă a fost descărcată'
+                        )
                   );
                 } catch (err) {
                   if ((err as Error)?.name !== 'AbortError') {
                     const ts = downloadBackupFile(entries, tariffs);
                     setLastBackupAt(ts);
-                    onNotify('Резервная копия скачана на устройство');
+                    onNotify(
+                      tr(
+                        lang,
+                        'Резервная копия скачана на устройство',
+                        'Copia de rezervă a fost salvată pe dispozitiv'
+                      )
+                    );
                   }
                 }
               }}
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
             >
               <Share2 className="h-4 w-4 shrink-0" />
-              <span>Отправить в Telegram / диск</span>
+              <span>
+                {tr(
+                  lang,
+                  'Отправить в Telegram / диск',
+                  'Trimite în Telegram / cloud'
+                )}
+              </span>
             </button>
           )}
 
@@ -965,7 +1060,13 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             onClick={() => {
               const ts = downloadBackupFile(entries, tariffs);
               setLastBackupAt(ts);
-              onNotify('Резервная копия сохранена в Загрузки');
+              onNotify(
+                tr(
+                  lang,
+                  'Резервная копия сохранена в Загрузки',
+                  'Copia de rezervă a fost salvată în Descărcări'
+                )
+              );
             }}
             className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap ${
               supportsShareFile
@@ -974,20 +1075,26 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             }`}
           >
             <Download className="h-4 w-4 shrink-0" />
-            <span>Скачать копию (.json)</span>
+            <span>
+              {tr(lang, 'Скачать копию (.json)', 'Descarcă copia (.json)')}
+            </span>
           </button>
 
           <button
             type="button"
             disabled={entries.length === 0}
             onClick={() => {
-              downloadIncomeCSV(entries);
-              onNotify('Таблица CSV скачана');
+              downloadIncomeCSV(entries, lang);
+              onNotify(
+                tr(lang, 'Таблица CSV скачана', 'Tabelul CSV a fost descărcat')
+              );
             }}
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
           >
             <FileSpreadsheet className="h-4 w-4 shrink-0" />
-            <span>Таблица Excel (.csv)</span>
+            <span>
+              {tr(lang, 'Таблица Excel (.csv)', 'Tabel Excel (.csv)')}
+            </span>
           </button>
 
           <button
@@ -999,7 +1106,13 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 whitespace-nowrap"
           >
             <Upload className="h-4 w-4 shrink-0" />
-            <span>Восстановить из файла</span>
+            <span>
+              {tr(
+                lang,
+                'Восстановить из файла',
+                'Restaurează din fișier'
+              )}
+            </span>
           </button>
         </div>
 
@@ -1014,7 +1127,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             if (!file) return;
             try {
               const text = await file.text();
-              const parsed = parseBackupText(text);
+              const parsed = parseBackupText(text, lang);
               setPendingRestore(parsed);
               setRestoreError(null);
             } catch (err) {
@@ -1022,7 +1135,11 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               setRestoreError(
                 err instanceof Error
                   ? err.message
-                  : 'Не удалось прочитать файл копии'
+                  : tr(
+                      lang,
+                      'Не удалось прочитать файл копии',
+                      'Nu s-a putut citi fișierul de rezervă'
+                    )
               );
             }
           }}
@@ -1037,11 +1154,21 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
         {pendingRestore && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
             <div className="text-xs text-slate-700">
-              Найдено записей в файле:{' '}
+              {tr(
+                lang,
+                'Найдено записей в файле:',
+                'Înregistrări găsite în fișier:'
+              )}{' '}
               <strong className="text-slate-900">
                 {pendingRestore.entries.length}
               </strong>
-              {pendingRestore.tariffs ? ' · включая настройки тарифов' : ''}
+              {pendingRestore.tariffs
+                ? tr(
+                    lang,
+                    ' · включая настройки тарифов',
+                    ' · inclusiv setările tarifelor'
+                  )
+                : ''}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -1056,7 +1183,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                 }}
                 className="min-h-[40px] rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                Добавить к текущим
+                {tr(lang, 'Добавить к текущим', 'Adaugă la cele curente')}
               </button>
               <button
                 type="button"
@@ -1070,14 +1197,14 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                 }}
                 className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
               >
-                Заменить всё
+                {tr(lang, 'Заменить всё', 'Înlocuiește tot')}
               </button>
               <button
                 type="button"
                 onClick={() => setPendingRestore(null)}
                 className="min-h-[40px] rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-900"
               >
-                Отмена
+                {tr(lang, 'Отмена', 'Anulează')}
               </button>
             </div>
           </div>
@@ -1085,6 +1212,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
       </section>
 
       <EditIncomeEntryModal
+        lang={lang}
         entry={editingEntry}
         tariffs={tariffs}
         onClose={() => setEditingEntry(null)}

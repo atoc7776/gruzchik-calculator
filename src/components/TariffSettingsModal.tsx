@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
-import { TariffSettings } from '../types/calculator';
+import { AppLanguage, TariffSettings } from '../types/calculator';
 import { DEFAULT_TARIFFS } from '../utils/calculations';
+import { tr } from '../utils/i18n';
 import { NumericInput } from './NumericInput';
 
 interface TariffSettingsModalProps {
+  lang: AppLanguage;
   isOpen: boolean;
   tariffs: TariffSettings;
   onClose: () => void;
@@ -12,6 +14,7 @@ interface TariffSettingsModalProps {
 }
 
 export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
+  lang,
   isOpen,
   tariffs,
   onClose,
@@ -53,16 +56,20 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              Настройки тарифов
+              {tr(lang, 'Настройки тарифов', 'Setări')}
             </h2>
             <p className="text-xs text-slate-500">
-              Базовые расценки в молдавских леях (MDL)
+              {tr(
+                lang,
+                'Базовые расценки в молдавских леях (MDL)',
+                'Tarife de bază în lei moldovenești (MDL)'
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть настройки"
+            aria-label={tr(lang, 'Закрыть настройки', 'Închide setările')}
             className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-5 w-5" />
@@ -76,7 +83,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                1-й час (минималка), лей/чел
+                {tr(
+                  lang,
+                  '1-й час (минималка), лей/чел',
+                  'Prima oră (tarif minim), lei/pers.'
+                )}
               </span>
               <NumericInput
                 value={draft.firstHourRate}
@@ -89,7 +100,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Последующий час, лей/чел
+                {tr(
+                  lang,
+                  'Последующий час, лей/чел',
+                  'Ora următoare, lei/pers.'
+                )}
               </span>
               <NumericInput
                 value={draft.subsequentHourRate}
@@ -102,7 +117,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Пешком выше 5-го, лей/эт·час
+                {tr(
+                  lang,
+                  'Пешком выше 5-го, лей/эт·час',
+                  'Pe jos peste et. 5, lei/et.·oră'
+                )}
               </span>
               <NumericInput
                 value={draft.extraFloorRate}
@@ -115,7 +134,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Пианино: база с 1 на 1, лей/место
+                {tr(
+                  lang,
+                  'Пианино: база с 1 на 1, лей/место',
+                  'Pianină: bază et. 1–1, lei/loc'
+                )}
               </span>
               <NumericInput
                 value={draft.pianoBaseRate}
@@ -128,7 +151,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Пианино: этаж, лей/эт·место
+                {tr(
+                  lang,
+                  'Пианино: этаж, лей/эт·место',
+                  'Pianină: etaj, lei/et.·loc'
+                )}
               </span>
               <NumericInput
                 value={draft.pianoFloorRate}
@@ -141,7 +168,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Пианино: норматив мест
+                {tr(
+                  lang,
+                  'Пианино: норматив мест',
+                  'Pianină: normă de locuri'
+                )}
               </span>
               <NumericInput
                 value={draft.pianoDefaultNorm}
@@ -154,7 +185,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Рубероид: лей за рулон/этаж
+                {tr(
+                  lang,
+                  'Рубероид: лей за рулон/этаж',
+                  'Ruberoid: lei per rulou/etaj'
+                )}
               </span>
               <NumericInput
                 value={draft.roofingPerRollFloorRate}
@@ -167,7 +202,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Рубероид: подъём на крышу, лей/чел
+                {tr(
+                  lang,
+                  'Рубероид: подъём на крышу, лей/чел',
+                  'Ruberoid: ridicare pe acoperiș, lei/pers.'
+                )}
               </span>
               <NumericInput
                 value={draft.roofingDefaultRoofSurcharge}
@@ -180,7 +219,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Пригород Кишинёва, лей/чел
+                {tr(
+                  lang,
+                  'Пригород Кишинёва, лей/чел',
+                  'Suburbia Chișinău, lei/pers.'
+                )}
               </span>
               <NumericInput
                 value={draft.suburbPerLoaderRate}
@@ -193,7 +236,11 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
-                Тариф ×2: ночь, выходные и праздники
+                {tr(
+                  lang,
+                  'Тариф ×2: ночь, выходные и праздники',
+                  'Tarif ×2: noapte, weekend și sărbători'
+                )}
               </span>
               <NumericInput
                 value={draft.nightWeekendMultiplier}
@@ -213,13 +260,13 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
               <RotateCcw className="h-4 w-4" />
-              <span>Сбросить</span>
+              <span>{tr(lang, 'Сбросить', 'Resetează')}</span>
             </button>
             <button
               type="submit"
               className="min-h-[44px] flex-1 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
             >
-              Сохранить тарифы
+              {tr(lang, 'Сохранить тарифы', 'Salvează tarifele')}
             </button>
           </div>
         </form>

@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Play, RotateCcw, Square, Timer } from 'lucide-react';
+import { AppLanguage } from '../types/calculator';
 import { formatElapsedSpoken } from '../utils/calculations';
+import { tr } from '../utils/i18n';
 import { loadShiftTimerStart, saveShiftTimerStart } from '../utils/storage';
 
 interface ShiftTimerWidgetProps {
+  lang: AppLanguage;
   onStartOrder: () => void;
   onApplyElapsed: (hours: number, minutes: number) => void;
 }
@@ -22,6 +25,7 @@ function formatClockTime(timestamp: number): string {
 }
 
 export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
+  lang,
   onStartOrder,
   onApplyElapsed,
 }) => {
@@ -94,10 +98,14 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
             </span>
             <div className="min-w-0">
               <div className="text-sm font-extrabold text-white">
-                Таймер почасовой работы
+                {tr(lang, 'Таймер почасовой работы', 'Cronometru lucru pe oră')}
               </div>
               <div className="text-xs text-slate-300">
-                Минималка — 1 час, далее по 15 мин
+                {tr(
+                  lang,
+                  'Минималка — 1 час, далее по 15 мин',
+                  'Comandă minimă — 1 oră, apoi la fiecare 15 min'
+                )}
               </div>
             </div>
           </div>
@@ -108,7 +116,7 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
             className="inline-flex min-h-[52px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-5 py-3 text-sm font-extrabold text-slate-950 transition-transform duration-100 active:scale-[0.98] hover:bg-yellow-300 whitespace-nowrap shrink-0"
           >
             <Play className="h-4 w-4 fill-current" />
-            <span>Старт заказа</span>
+            <span>{tr(lang, 'Старт заказа', 'Start comandă')}</span>
           </button>
         </div>
       </div>
@@ -116,14 +124,18 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
   }
 
   const elapsedSeconds = Math.max(0, Math.floor((now - startedAt) / 1000));
-  const spokenElapsed = formatElapsedSpoken(elapsedSeconds);
+  const spokenElapsed = formatElapsedSpoken(elapsedSeconds, lang);
 
   return (
     <div className="rounded-2xl border-2 border-[#FACC15] bg-[#0F172A] p-4 text-white shadow-sm space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-xs font-semibold text-[#FACC15]">
-            Почасовой таймер · Старт в {formatClockTime(startedAt)}
+            {tr(
+              lang,
+              `Почасовой таймер · Старт в ${formatClockTime(startedAt)}`,
+              `Cronometru pe oră · Pornit la ${formatClockTime(startedAt)}`
+            )}
           </div>
           <div className="mt-0.5 font-mono text-3xl font-extrabold text-white tabular-nums">
             {formatHMS(elapsedSeconds)}
@@ -137,17 +149,23 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
             className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-[#FACC15] px-4 py-2.5 text-xs sm:text-sm font-extrabold text-slate-950 transition-transform duration-100 active:scale-[0.98] hover:bg-yellow-300 whitespace-nowrap"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
-            <span>Стоп и в расчёт</span>
+            <span>{tr(lang, 'Стоп и в расчёт', 'Stop / Finalizează')}</span>
           </button>
           <button
             type="button"
             onClick={handleReset}
-            aria-label="Сбросить таймер заказа"
-            title="Сброс"
+            aria-label={tr(
+              lang,
+              'Сбросить таймер заказа',
+              'Resetează cronometrul comenzii'
+            )}
+            title={tr(lang, 'Сброс', 'Resetează')}
             className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap"
           >
             <RotateCcw className="h-4 w-4" />
-            <span className="hidden sm:inline">Сброс</span>
+            <span className="hidden sm:inline">
+              {tr(lang, 'Сброс', 'Resetează')}
+            </span>
           </button>
         </div>
       </div>
@@ -157,7 +175,11 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
           {spokenElapsed}
         </div>
         <div className="text-xs text-slate-400">
-          Минималка — 1 час, далее по 15 мин
+          {tr(
+            lang,
+            'Минималка — 1 час, далее по 15 мин',
+            'Comandă minimă — 1 oră, apoi la fiecare 15 min'
+          )}
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
-import { IncomeEntry, TariffSettings } from '../types/calculator';
-import { getTodayLocalISO } from './calculations';
+import { AppLanguage, IncomeEntry, TariffSettings } from '../types/calculator';
+import { formatIncomeEntrySummary, getTodayLocalISO } from './calculations';
+import { getCurrency, tr } from './i18n';
 
 const LAST_BACKUP_STORAGE_KEY = 'gruzchik_last_backup_v1';
 
@@ -99,7 +100,8 @@ export function canShareBackupFile(): boolean {
 
 export async function shareOrDownloadBackup(
   entries: IncomeEntry[],
-  tariffs: TariffSettings
+  tariffs: TariffSettings,
+  lang: AppLanguage = 'ru'
 ): Promise<{ shared: boolean; timestamp: string }> {
   const { filename, content } = buildBackupJson(entries, tariffs);
   const file = new File([content], filename, { type: 'application/json' });
@@ -110,8 +112,16 @@ export async function shareOrDownloadBackup(
     navigator.canShare?.({ files: [file] })
   ) {
     await navigator.share({
-      title: 'Резервная копия — Тяжелый подсчёт',
-      text: 'Резервная копия дневника доходов и тарифов',
+      title: tr(
+        lang,
+        'Резервная копия — Тяжёлый подсчёт',
+        'Copie de rezervă — Calcul Greu'
+      ),
+      text: tr(
+        lang,
+        'Резервная копия дневника доходов и тарифов',
+        'Copie de rezervă a jurnalului de venituri și tarifelor'
+      ),
       files: [file],
     });
     const now = new Date().toISOString();
@@ -128,12 +138,23 @@ function escapeCsvCell(value: string): string {
   return `"${clean}"`;
 }
 
-export function downloadIncomeCSV(entries: IncomeEntry[]): void {
+export function downloadIncomeCSV(
+  entries: IncomeEntry[],
+  lang: AppLanguage = 'ru'
+): void {
+  const cur = getCurrency(lang);
   const sorted = [...entries].sort((a, b) => b.date.localeCompare(a.date));
-  const header = ['Дата', 'Описание работ', 'Моя доля (лей)', 'Сумма заказа (лей)'];
+  const header = [
+    tr(lang, 'Дата', 'Data'),
+    tr(lang, 'Описание работ', 'Descrierea lucrărilor'),
+    tr(lang, `Моя доля (${cur})`, `Partea mea (${cur})`),
+    tr(lang, `Сумма заказа (${cur})`, `Total comandă (${cur})`),
+  ];
   const rows = sorted.map((e) => [
     e.date,
-    escapeCsvCell(e.summary || 'Заказ'),
+    escapeCsvCell(
+      formatIncomeEntrySummary(e, lang) || tr(lang, 'Заказ', 'Comandă')
+    ),
     String(e.amount),
     e.orderTotal ? String(e.orderTotal) : '',
   ]);
@@ -149,7 +170,10 @@ export interface ParsedBackup {
   tariffs?: TariffSettings;
 }
 
-export function parseBackupText(rawText: string): ParsedBackup {
+export function parseBackupText(
+  rawText: string,
+  lang: AppLanguage = 'ru'
+): ParsedBackup {
   const parsed = JSON.parse(rawText);
 
   const normalizeEntries = (list: unknown): IncomeEntry[] => {
@@ -165,6 +189,7 @@ export function parseBackupText(rawText: string): ParsedBackup {
       ) {
         const rec = item as IncomeEntry;
         valid.push({
+          ...rec,
           id:
             typeof rec.id === 'string' && rec.id
               ? rec.id
@@ -172,8 +197,13 @@ export function parseBackupText(rawText: string): ParsedBackup {
           date: rec.date,
           amount: Math.round(rec.amount),
           orderTotal:
-            typeof rec.orderTotal === 'number' ? Math.round(rec.orderTotal) : undefined,
-          summary: typeof rec.summary === 'string' ? rec.summary : 'Заказ',
+            typeof rec.orderTotal === 'number'
+              ? Math.round(rec.orderTotal)
+              : undefined,
+          summary:
+            typeof rec.summary === 'string'
+              ? rec.summary
+              : tr(lang, 'Заказ', 'Comandă'),
           createdAt:
             typeof rec.createdAt === 'string'
               ? rec.createdAt
@@ -187,7 +217,13 @@ export function parseBackupText(rawText: string): ParsedBackup {
   if (Array.isArray(parsed)) {
     const entries = normalizeEntries(parsed);
     if (entries.length === 0) {
-      throw new Error('Файл не содержит записей дохода');
+      throw new Error(
+        tr(
+          lang,
+          'Файл не содержит записей дохода',
+          'Fișierul nu conține înregistrări de venit'
+        )
+      );
     }
     return { entries };
   }
@@ -201,5 +237,11 @@ export function parseBackupText(rawText: string): ParsedBackup {
     return { entries, tariffs };
   }
 
-  throw new Error('Неверный формат файла резервной копии');
+  throw new Error(
+    tr(
+      lang,
+      'Неверный формат файла резервной копии',
+      'Format invalid al fișierului de rezervă'
+    )
+  );
 }

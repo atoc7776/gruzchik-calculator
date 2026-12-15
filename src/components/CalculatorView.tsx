@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  AppLanguage,
   CalculationResult,
   CalculatorState,
   TariffSettings,
@@ -23,6 +24,7 @@ import {
   formatEstimateText,
   formatMoney,
 } from '../utils/calculations';
+import { getCurrency, tr } from '../utils/i18n';
 import { MessengerShareButtons } from './MessengerShareButtons';
 import { NumericInput } from './NumericInput';
 import { ShiftTimerWidget } from './ShiftTimerWidget';
@@ -30,6 +32,7 @@ import { StepperInput } from './StepperInput';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface CalculatorViewProps {
+  lang: AppLanguage;
   state: CalculatorState;
   calc: CalculationResult;
   tariffs: TariffSettings;
@@ -40,6 +43,7 @@ interface CalculatorViewProps {
 }
 
 export const CalculatorView: React.FC<CalculatorViewProps> = ({
+  lang,
   state,
   calc,
   tariffs,
@@ -48,13 +52,21 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   onOpenEstimate,
   onSaveToIncome,
 }) => {
+  const cur = getCurrency(lang);
+  const personUnit = tr(lang, 'чел.', 'pers.');
+  const hourUnit = tr(lang, 'ч', 'h');
+  const minUnit = tr(lang, 'мин', 'min');
+  const floorUnit = tr(lang, 'эт.', 'et.');
+  const pcsUnit = tr(lang, 'шт', 'buc');
+  const rollUnit = tr(lang, 'рул.', 'rol.');
+
   const update = (patch: Partial<CalculatorState>) => {
     onChange((prev) => ({ ...prev, ...patch }));
   };
 
   const estimateText = useMemo(
-    () => formatEstimateText(state, calc, tariffs),
-    [state, calc, tariffs]
+    () => formatEstimateText(state, calc, tariffs, lang),
+    [state, calc, tariffs, lang]
   );
 
   const handleMinutesStep = (nextMinutes: number) => {
@@ -140,6 +152,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-60 lg:pb-10 space-y-4">
       {/* Top Prominent Order Timer (linked strictly to Hourly Work) */}
       <ShiftTimerWidget
+        lang={lang}
         onStartOrder={() => update({ hourlyEnabled: true })}
         onApplyElapsed={(hours, minutes) =>
           update({ hourlyEnabled: true, hours, minutes })
@@ -177,28 +190,35 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-base font-extrabold text-slate-900 truncate">
-                      Почасовая работа
+                      {tr(lang, 'Почасовая работа', 'Lucru pe oră')}
                     </h2>
                     <span className="inline-flex items-center rounded-md bg-[#FACC15] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-950 shrink-0">
-                      Основной
+                      {tr(lang, 'Основной', 'Principal')}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 truncate">
-                    {tariffs.firstHourRate} лей 1-й час ·{' '}
-                    {tariffs.subsequentHourRate} лей/ч далее
+                    {tr(
+                      lang,
+                      `${tariffs.firstHourRate} ${cur} 1-й час · ${tariffs.subsequentHourRate} ${cur}/ч далее`,
+                      `${tariffs.firstHourRate} ${cur} prima oră · ${tariffs.subsequentHourRate} ${cur}/h ulterior`
+                    )}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {state.hourlyEnabled && (
                   <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.hourlyTotal)} лей
+                    {formatMoney(calc.hourlyTotal)} {cur}
                   </span>
                 )}
                 <ToggleSwitch
                   checked={state.hourlyEnabled}
                   onChange={(val) => update({ hourlyEnabled: val })}
-                  ariaLabel="Включить почасовую работу"
+                  ariaLabel={tr(
+                    lang,
+                    'Включить почасовую работу',
+                    'Activează lucrul pe oră'
+                  )}
                 />
               </div>
             </div>
@@ -207,31 +227,35 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               <div className="p-4 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <StepperInput
-                    label="Количество грузчиков"
+                    label={tr(lang, 'Количество грузчиков', 'Hamali')}
                     value={state.hourlyLoadersCount}
                     onChange={(v) => update({ hourlyLoadersCount: v })}
                     min={1}
                     max={20}
-                    suffix="чел."
+                    suffix={personUnit}
                   />
                   <StepperInput
-                    label="Часы"
+                    label={tr(lang, 'Часы', 'Ore')}
                     value={state.hours}
                     onChange={(v) => update({ hours: v })}
                     min={0}
                     max={24}
-                    suffix="ч"
+                    suffix={hourUnit}
                   />
                   <div className="flex flex-col gap-1.5">
                     <span className="text-xs font-semibold text-slate-600">
-                      Минуты (шаг 5)
+                      {tr(lang, 'Минуты (шаг 5)', 'Minute (pas 5)')}
                     </span>
                     <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
                       <button
                         type="button"
                         onClick={() => handleMinutesStep(state.minutes - 5)}
                         disabled={state.hours === 0 && state.minutes === 0}
-                        aria-label="Уменьшить минуты"
+                        aria-label={tr(
+                          lang,
+                          'Уменьшить минуты',
+                          'Scade minutele'
+                        )}
                         className="h-12 w-12 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 shadow-xs border border-slate-200 text-xl font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35 hover:bg-slate-100"
                       >
                         −
@@ -243,17 +267,21 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                           min={0}
                           max={59}
                           placeholder="0"
-                          ariaLabel="Минуты"
+                          ariaLabel={tr(lang, 'Минуты', 'Minute')}
                           className="w-12 bg-transparent text-center font-mono text-lg font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none"
                         />
                         <span className="text-xs font-semibold text-slate-500">
-                          мин
+                          {minUnit}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleMinutesStep(state.minutes + 5)}
-                        aria-label="Увеличить минуты"
+                        aria-label={tr(
+                          lang,
+                          'Увеличить минуты',
+                          'Adaugă minute'
+                        )}
                         className="h-12 w-12 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs text-xl font-bold transition-transform duration-100 active:scale-95 hover:bg-slate-800"
                       >
                         +
@@ -265,26 +293,35 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 {/* Live rounding summary */}
                 <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
                   {calc.rawTotalMinutes === 0 ? (
-                    <span>Укажите время работы (минимум 1 час)</span>
+                    <span>
+                      {tr(
+                        lang,
+                        'Укажите время работы (минимум 1 час)',
+                        'Indicați timpul de lucru (minim 1 oră)'
+                      )}
+                    </span>
                   ) : calc.rawTotalMinutes <= 60 ? (
                     <span>
-                      Минималка 1 час ·{' '}
+                      {tr(lang, 'Минималка 1 час', 'Tarif minim 1 oră')} ·{' '}
                       <strong className="text-slate-900">
-                        {formatMoney(tariffs.firstHourRate)} лей/чел.
+                        {formatMoney(tariffs.firstHourRate)} {cur}/{personUnit}
                       </strong>
                     </span>
                   ) : (
                     <span>
-                      К оплате:{' '}
+                      {tr(lang, 'К оплате:', 'De achitat:')}{' '}
                       <strong className="text-slate-900">
-                        {formatDuration(calc.billedMinutes)}
+                        {formatDuration(calc.billedMinutes, lang)}
                       </strong>{' '}
-                      (1-й час + {formatDuration(calc.subsequentMinutes)} по{' '}
-                      {formatMoney(tariffs.subsequentHourRate)} лей/ч)
+                      {tr(
+                        lang,
+                        `(1-й час + ${formatDuration(calc.subsequentMinutes, lang)} по ${formatMoney(tariffs.subsequentHourRate)} ${cur}/ч)`,
+                        `(prima oră + ${formatDuration(calc.subsequentMinutes, lang)} la ${formatMoney(tariffs.subsequentHourRate)} ${cur}/h)`
+                      )}
                     </span>
                   )}
                   <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.hourlyPerLoader)} лей/чел.
+                    {formatMoney(calc.hourlyPerLoader)} {cur}/{personUnit}
                   </span>
                 </div>
 
@@ -299,11 +336,18 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-sm font-semibold text-slate-900">
-                        Работа пешком без лифта выше 5-го этажа
+                        {tr(
+                          lang,
+                          'Работа пешком без лифта выше 5-го этажа',
+                          'Pe jos fără lift peste etajul 5'
+                        )}
                       </div>
                       <div className="text-xs text-slate-500">
-                        С 6-го этажа +{tariffs.extraFloorRate} лей за этаж/час
-                        на грузчика
+                        {tr(
+                          lang,
+                          `С 6-го этажа +${tariffs.extraFloorRate} ${cur} за этаж/час на грузчика`,
+                          `De la etajul 6 +${tariffs.extraFloorRate} ${cur} per etaj/oră per hamal`
+                        )}
                       </div>
                     </div>
                     <ToggleSwitch
@@ -314,7 +358,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                           walkUpSynced: true,
                         })
                       }
-                      ariaLabel="Включить доплату за этажность без лифта"
+                      ariaLabel={tr(
+                        lang,
+                        'Включить доплату за этажность без лифта',
+                        'Activează adaousul pentru etaje fără lift'
+                      )}
                     />
                   </div>
 
@@ -322,17 +370,17 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                     <div className="space-y-3 pt-1">
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <StepperInput
-                          label="Этаж"
+                          label={tr(lang, 'Этаж', 'Etaj')}
                           value={state.walkUpFloor}
                           onChange={(v) => update({ walkUpFloor: v })}
                           min={1}
                           max={30}
-                          suffix="эт."
+                          suffix={floorUnit}
                           compact
                         />
 
                         <StepperInput
-                          label="Пешком (часы)"
+                          label={tr(lang, 'Пешком (часы)', 'Pe jos (ore)')}
                           value={effectiveWalkUpHours}
                           onChange={(h) =>
                             setWalkUpTotalMinutes(
@@ -341,14 +389,14 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                           }
                           min={0}
                           max={24}
-                          suffix="ч"
+                          suffix={hourUnit}
                           compact
                         />
 
                         <div className="flex flex-col gap-1.5">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-slate-600">
-                              Пешком (минуты)
+                              {tr(lang, 'Пешком (минуты)', 'Pe jos (minute)')}
                             </span>
                             {!state.walkUpSynced && (
                               <button
@@ -356,7 +404,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                 onClick={() => update({ walkUpSynced: true })}
                                 className="text-xs font-semibold text-amber-700 hover:underline"
                               >
-                                Весь заказ
+                                {tr(lang, 'Весь заказ', 'Toată comanda')}
                               </button>
                             )}
                           </div>
@@ -372,7 +420,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                 effectiveWalkUpHours === 0 &&
                                 effectiveWalkUpMinutes === 0
                               }
-                              aria-label="Уменьшить минуты пешком"
+                              aria-label={tr(
+                                lang,
+                                'Уменьшить минуты пешком',
+                                'Scade minutele pe jos'
+                              )}
                               className="h-11 w-11 flex shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-900 shadow-xs border border-slate-200 text-lg font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35"
                             >
                               −
@@ -388,11 +440,15 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                 min={0}
                                 max={59}
                                 placeholder="0"
-                                ariaLabel="Минуты пешком"
+                                ariaLabel={tr(
+                                  lang,
+                                  'Минуты пешком',
+                                  'Minute pe jos'
+                                )}
                                 className="w-12 bg-transparent text-center font-mono text-base font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none"
                               />
                               <span className="text-xs font-semibold text-slate-500">
-                                мин
+                                {minUnit}
                               </span>
                             </div>
                             <button
@@ -407,7 +463,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                   effectiveWalkUpMinutes >=
                                 24 * 60
                               }
-                              aria-label="Увеличить минуты пешком"
+                              aria-label={tr(
+                                lang,
+                                'Увеличить минуты пешком',
+                                'Adaugă minute pe jos'
+                              )}
                               className="h-11 w-11 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs text-lg font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35"
                             >
                               +
@@ -419,25 +479,38 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                       <div className="rounded-xl bg-white/90 border border-amber-200/70 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
                         <span>
                           {state.walkUpFloor <= 5 ? (
-                            '1–5 этаж: доплата 0 лей'
+                            tr(
+                              lang,
+                              '1–5 этаж: доплата 0 лей',
+                              'Etajul 1–5: adaous 0 lei'
+                            )
                           ) : (
                             <>
                               {calc.elevatorMinutes > 0
-                                ? `${formatDuration(calc.elevatorMinutes)} на лифте + `
+                                ? `${formatDuration(calc.elevatorMinutes, lang)} ${tr(lang, 'на лифте', 'cu liftul')} + `
                                 : ''}
                               <strong className="text-slate-900">
-                                {formatDuration(calc.walkUpBilledMinutes)} пешком
+                                {formatDuration(calc.walkUpBilledMinutes, lang)}{' '}
+                                {tr(lang, 'пешком', 'pe jos')}
                               </strong>{' '}
-                              на {state.walkUpFloor}-й этаж
+                              {tr(
+                                lang,
+                                `на ${state.walkUpFloor}-й этаж`,
+                                `până la etajul ${state.walkUpFloor}`
+                              )}
                               {calc.walkUpRawMinutes !==
                               calc.walkUpBilledMinutes
-                                ? ` (округл. с ${formatDuration(calc.walkUpRawMinutes)})`
+                                ? tr(
+                                    lang,
+                                    ` (округл. с ${formatDuration(calc.walkUpRawMinutes, lang)})`,
+                                    ` (rotunjit de la ${formatDuration(calc.walkUpRawMinutes, lang)})`
+                                  )
                                 : ''}
                             </>
                           )}
                         </span>
                         <span className="font-mono font-bold text-slate-900 tabular-nums">
-                          +{formatMoney(calc.walkUpTotal)} лей
+                          +{formatMoney(calc.walkUpTotal)} {cur}
                         </span>
                       </div>
                     </div>
@@ -446,6 +519,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
                 {/* Embedded Tips */}
                 <EmbeddedTipsSection
+                  lang={lang}
                   tips={state.hourlyTips}
                   comment={state.hourlyTipsComment}
                   loadersCount={state.hourlyLoadersCount}
@@ -485,23 +559,35 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-bold text-slate-900 truncate">
-                    Стройматериалы и мусор
+                    {tr(
+                      lang,
+                      'Стройматериалы и мусор',
+                      'Materiale de construcție și moloz'
+                    )}
                   </h2>
                   <p className="text-xs text-slate-500 truncate">
-                    Шт. × этаж × цена за 1 этаж
+                    {tr(
+                      lang,
+                      'Шт. × этаж × цена за 1 этаж',
+                      'Buc. × etaj × preț per 1 etaj'
+                    )}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {state.materialsEnabled && (
                   <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.materialsTotal)} лей
+                    {formatMoney(calc.materialsTotal)} {cur}
                   </span>
                 )}
                 <ToggleSwitch
                   checked={state.materialsEnabled}
                   onChange={(val) => update({ materialsEnabled: val })}
-                  ariaLabel="Включить стройматериалы и вынос мусора"
+                  ariaLabel={tr(
+                    lang,
+                    'Включить стройматериалы и вынос мусора',
+                    'Activează materiale de construcție și moloz'
+                  )}
                 />
               </div>
             </div>
@@ -510,28 +596,37 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               <div className="divide-y divide-slate-100 px-4">
                 <div className="py-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <StepperInput
-                    label="Количество грузчиков"
+                    label={tr(lang, 'Количество грузчиков', 'Hamali')}
                     value={state.materialsLoadersCount}
                     onChange={(v) => update({ materialsLoadersCount: v })}
                     min={1}
                     max={20}
-                    suffix="чел."
+                    suffix={personUnit}
                     compact
                   />
                   <StepperInput
-                    label="Этаж подъёма / спуска"
+                    label={tr(
+                      lang,
+                      'Этаж подъёма / спуска',
+                      'Etaj urcare / coborâre'
+                    )}
                     value={state.materialsFloor}
                     onChange={(v) => update({ materialsFloor: v })}
                     min={1}
                     max={30}
-                    suffix="эт."
+                    suffix={floorUnit}
                     compact
                   />
                 </div>
 
                 <MaterialRow
-                  title="Мешки до 30 кг"
-                  subtitle="Смеси, штукатурка, лёгкий строймусор, кирпичи и т.д."
+                  lang={lang}
+                  title={tr(lang, 'Мешки до 30 кг', 'Saci până la 30 kg')}
+                  subtitle={tr(
+                    lang,
+                    'Смеси, штукатурка, лёгкий строймусор, кирпичи и т.д.',
+                    'Amestecuri, tencuială, moloz ușor, cărămidă etc.'
+                  )}
                   floor={state.materialsFloor}
                   price={state.bags30.price}
                   qty={state.bags30.qty}
@@ -545,8 +640,17 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 />
 
                 <MaterialRow
-                  title="Мешки от 40 кг и выше"
-                  subtitle="Цемент, тяжёлый мусор"
+                  lang={lang}
+                  title={tr(
+                    lang,
+                    'Мешки от 40 кг и выше',
+                    'Saci de la 40 kg și mai mult'
+                  )}
+                  subtitle={tr(
+                    lang,
+                    'Цемент, тяжёлый мусор',
+                    'Ciment, moloz greu'
+                  )}
                   floor={state.materialsFloor}
                   price={state.bags40.price}
                   qty={state.bags40.qty}
@@ -560,8 +664,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 />
 
                 <MaterialRow
-                  title="Листы гипсокартона"
-                  subtitle="Укажите итоговую цену за лист/этаж (с учётом сложности проноса)"
+                  lang={lang}
+                  title={tr(lang, 'Листы гипсокартона', 'Foi de gips-carton')}
+                  subtitle={tr(
+                    lang,
+                    'Укажите итоговую цену за лист/этаж (с учётом сложности проноса)',
+                    'Indicați prețul final per foaie/etaj (cu dificultatea transportului)'
+                  )}
                   floor={state.materialsFloor}
                   price={state.drywall.price}
                   qty={state.drywall.qty}
@@ -576,6 +685,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
                 <div className="py-3.5">
                   <EmbeddedTipsSection
+                    lang={lang}
                     tips={state.materialsTips}
                     comment={state.materialsTipsComment}
                     loadersCount={state.materialsLoadersCount}
@@ -617,24 +727,31 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-bold text-slate-900 truncate">
-                    Рубероид
+                    {tr(lang, 'Рубероид', 'Ruberoid')}
                   </h2>
                   <p className="text-xs text-slate-500 truncate">
-                    {tariffs.roofingPerRollFloorRate} лей за этаж за 1 рулон (с
-                    1-го этажа)
+                    {tr(
+                      lang,
+                      `${tariffs.roofingPerRollFloorRate} ${cur} за этаж за 1 рулон (с 1-го этажа)`,
+                      `${tariffs.roofingPerRollFloorRate} ${cur} per etaj per 1 rulou (de la et. 1)`
+                    )}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {state.roofingEnabled && (
                   <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.roofingTotal)} лей
+                    {formatMoney(calc.roofingTotal)} {cur}
                   </span>
                 )}
                 <ToggleSwitch
                   checked={state.roofingEnabled}
                   onChange={(val) => update({ roofingEnabled: val })}
-                  ariaLabel="Включить расчёт рубероида"
+                  ariaLabel={tr(
+                    lang,
+                    'Включить расчёт рубероида',
+                    'Activează calculul pentru ruberoid'
+                  )}
                 />
               </div>
             </div>
@@ -643,30 +760,30 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               <div className="p-4 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <StepperInput
-                    label="Количество грузчиков"
+                    label={tr(lang, 'Количество грузчиков', 'Hamali')}
                     value={state.roofingLoadersCount}
                     onChange={(v) => update({ roofingLoadersCount: v })}
                     min={1}
                     max={20}
-                    suffix="чел."
+                    suffix={personUnit}
                     compact
                   />
                   <StepperInput
-                    label="Количество рулонов"
+                    label={tr(lang, 'Количество рулонов', 'Număr de rulouri')}
                     value={state.rollsCount}
                     onChange={(v) => update({ rollsCount: v })}
                     min={0}
                     max={500}
-                    suffix="рул."
+                    suffix={rollUnit}
                     compact
                   />
                   <StepperInput
-                    label="Этаж подъёма"
+                    label={tr(lang, 'Этаж подъёма', 'Etaj ridicare')}
                     value={state.roofingFloor}
                     onChange={(v) => update({ roofingFloor: v })}
                     min={1}
                     max={30}
-                    suffix="эт."
+                    suffix={floorUnit}
                     compact
                   />
                 </div>
@@ -683,16 +800,25 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                     />
                     <div>
                       <span className="text-sm font-semibold text-slate-800 block">
-                        Подъём на крышу (+{formatMoney(state.roofAccessFeePerLoader)} лей/чел)
+                        {tr(
+                          lang,
+                          `Подъём на крышу (+${formatMoney(state.roofAccessFeePerLoader)} ${cur}/${personUnit})`,
+                          `Ridicare pe acoperiș (+${formatMoney(state.roofAccessFeePerLoader)} ${cur}/${personUnit})`
+                        )}
                       </span>
                       {state.roofAccessEnabled && (
                         <span className="text-xs text-slate-500">
-                          Итого за крышу: {state.roofingLoadersCount} чел. ×{' '}
+                          {tr(lang, 'Итого за крышу:', 'Total acoperiș:')}{' '}
+                          {state.roofingLoadersCount} {personUnit} ×{' '}
                           {formatMoney(state.roofAccessFeePerLoader)} ={' '}
                           <strong className="text-slate-900">
-                            {formatMoney(calc.roofingAccessTotal)} лей
+                            {formatMoney(calc.roofingAccessTotal)} {cur}
                           </strong>{' '}
-                          (не удваивается при ×2)
+                          {tr(
+                            lang,
+                            '(не удваивается при ×2)',
+                            '(nu se dublează la ×2)'
+                          )}
                         </span>
                       )}
                     </div>
@@ -707,17 +833,22 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                         }
                         min={0}
                         placeholder="100"
-                        ariaLabel="Надбавка за подъём на крышу за человека"
+                        ariaLabel={tr(
+                          lang,
+                          'Надбавка за подъём на крышу за человека',
+                          'Adaos ridicare pe acoperiș per persoană'
+                        )}
                         className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-16 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                       />
                       <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
-                        лей/чел
+                        {cur}/{tr(lang, 'чел', 'pers')}
                       </span>
                     </div>
                   )}
                 </div>
 
                 <EmbeddedTipsSection
+                  lang={lang}
                   tips={state.roofingTips}
                   comment={state.roofingTipsComment}
                   loadersCount={state.roofingLoadersCount}
@@ -757,23 +888,35 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-bold text-slate-900 truncate">
-                    Пианино и тяжёлые грузы (&gt;80 кг)
+                    {tr(
+                      lang,
+                      'Пианино и тяжёлые грузы (>80 кг)',
+                      'Pianină și greutăți (>80 kg)'
+                    )}
                   </h2>
                   <p className="text-xs text-slate-500 truncate">
-                    Пианино, сейфы, холодильники, сборка
+                    {tr(
+                      lang,
+                      'Пианино, сейфы, холодильники, сборка',
+                      'Pianină, seifuri, frigidere, asamblare'
+                    )}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {state.heavyEnabled && (
                   <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.pianoTotal + calc.heavyItemsTotal)} лей
+                    {formatMoney(calc.pianoTotal + calc.heavyItemsTotal)} {cur}
                   </span>
                 )}
                 <ToggleSwitch
                   checked={state.heavyEnabled}
                   onChange={(val) => update({ heavyEnabled: val })}
-                  ariaLabel="Включить пианино и тяжёлые грузы"
+                  ariaLabel={tr(
+                    lang,
+                    'Включить пианино и тяжёлые грузы',
+                    'Activează pianină și greutăți'
+                  )}
                 />
               </div>
             </div>
@@ -782,12 +925,12 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               <div className="p-4 space-y-4">
                 {/* Independent loaders count inside Block 4 */}
                 <StepperInput
-                  label="Количество грузчиков"
+                  label={tr(lang, 'Количество грузчиков', 'Hamali')}
                   value={state.heavyLoadersCount}
                   onChange={(v) => update({ heavyLoadersCount: v })}
                   min={1}
                   max={20}
-                  suffix="чел."
+                  suffix={personUnit}
                   compact
                 />
 
@@ -802,17 +945,24 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-sm font-bold text-slate-900">
-                        Режим «Пианино»
+                        {tr(lang, 'Режим «Пианино»', 'Regim «Pianină»')}
                       </div>
                       <div className="text-xs text-slate-500">
-                        База {tariffs.pianoBaseRate} лей/место ·{' '}
-                        {tariffs.pianoFloorRate} лей за этаж
+                        {tr(
+                          lang,
+                          `База ${tariffs.pianoBaseRate} ${cur}/место · ${tariffs.pianoFloorRate} ${cur} за этаж`,
+                          `Bază ${tariffs.pianoBaseRate} ${cur}/loc · ${tariffs.pianoFloorRate} ${cur} per etaj`
+                        )}
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={state.pianoEnabled}
                       onChange={(val) => update({ pianoEnabled: val })}
-                      ariaLabel="Включить режим пианино"
+                      ariaLabel={tr(
+                        lang,
+                        'Включить режим пианино',
+                        'Activează regimul pianină'
+                      )}
                     />
                   </div>
 
@@ -820,7 +970,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                     <div className="space-y-3 pt-1">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <StepperInput
-                          label="Норматив (мест)"
+                          label={tr(lang, 'Норматив (мест)', 'Normă (locuri)')}
                           value={state.pianoNorm}
                           onChange={(v) => update({ pianoNorm: v })}
                           min={1}
@@ -828,26 +978,33 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                           compact
                         />
                         <StepperInput
-                          label="Сумма этажей (всего)"
+                          label={tr(
+                            lang,
+                            'Сумма этажей (всего)',
+                            'Total etaje'
+                          )}
                           value={state.pianoTotalFloors}
                           onChange={(v) => update({ pianoTotalFloors: v })}
                           min={0}
                           max={60}
-                          suffix="эт."
+                          suffix={floorUnit}
                           compact
                         />
                       </div>
 
                       <div className="rounded-xl bg-white/90 border border-amber-200/70 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
                         <span>
-                          База {formatMoney(calc.pianoBaseTotal)} + этажность{' '}
+                          {tr(lang, 'База', 'Bază')}{' '}
+                          {formatMoney(calc.pianoBaseTotal)} +{' '}
+                          {tr(lang, 'этажность', 'etaje')}{' '}
                           {formatMoney(calc.pianoFloorsTotal)} ={' '}
                           <strong className="text-slate-900">
-                            {formatMoney(calc.pianoTotal)} лей
+                            {formatMoney(calc.pianoTotal)} {cur}
                           </strong>
                         </span>
                         <span className="font-mono font-bold text-amber-800 tabular-nums">
-                          Доля 1 чел.: {formatMoney(calc.pianoPerLoader)} лей
+                          {tr(lang, 'Доля 1 чел.:', 'Partea 1 pers.:')}{' '}
+                          {formatMoney(calc.pianoPerLoader)} {cur}
                         </span>
                       </div>
                     </div>
@@ -859,10 +1016,14 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <div className="text-sm font-semibold text-slate-900">
-                        Договорные позиции
+                        {tr(lang, 'Договорные позиции', 'Poziții negociate')}
                       </div>
                       <div className="text-xs text-slate-500">
-                        Сейфы, холодильники &gt;80 кг, сборка/разборка
+                        {tr(
+                          lang,
+                          'Сейфы, холодильники >80 кг, сборка/разборка',
+                          'Seifuri, frigidere >80 kg, asamblare/dezasamblare'
+                        )}
                       </div>
                     </div>
                     <button
@@ -871,7 +1032,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
                     >
                       <Plus className="h-4 w-4" />
-                      <span>Добавить позицию</span>
+                      <span>
+                        {tr(lang, 'Добавить позицию', 'Adaugă poziție')}
+                      </span>
                     </button>
                   </div>
 
@@ -892,7 +1055,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                 title: e.target.value,
                               })
                             }
-                            placeholder={`Позиция ${index + 1} (напр., Сейф 120 кг)`}
+                            placeholder={tr(
+                              lang,
+                              `Позиция ${index + 1} (напр., Сейф 120 кг)`,
+                              `Poziția ${index + 1} (ex., Seif 120 kg)`
+                            )}
                             className="h-11 flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                           />
                           <div className="flex items-center gap-2">
@@ -904,18 +1071,26 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                 }
                                 min={0}
                                 emptyWhenZero
-                                placeholder="Сумма"
-                                ariaLabel="Сумма за позицию"
+                                placeholder={tr(lang, 'Сумма', 'Sumă')}
+                                ariaLabel={tr(
+                                  lang,
+                                  'Сумма за позицию',
+                                  'Sumă per poziție'
+                                )}
                                 className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                               />
                               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                                лей
+                                {cur}
                               </span>
                             </div>
                             <button
                               type="button"
                               onClick={() => handleRemoveHeavyItem(item.id)}
-                              aria-label="Удалить позицию"
+                              aria-label={tr(
+                                lang,
+                                'Удалить позицию',
+                                'Șterge poziția'
+                              )}
                               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-700"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -928,6 +1103,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </div>
 
                 <EmbeddedTipsSection
+                  lang={lang}
                   tips={state.heavyTips}
                   comment={state.heavyTipsComment}
                   loadersCount={state.heavyLoadersCount}
@@ -948,10 +1124,18 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               </span>
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Дополнительные условия / Надбавки
+                  {tr(
+                    lang,
+                    'Дополнительные условия / Надбавки',
+                    'Condiții suplimentare / Adaosuri'
+                  )}
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  При ×2 удваивается только базовая стоимость работ
+                  {tr(
+                    lang,
+                    'При ×2 удваивается только базовая стоимость работ',
+                    'La ×2 se dublează doar costul de bază al lucrărilor'
+                  )}
                 </p>
               </div>
             </div>
@@ -975,17 +1159,29 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900">
-                      Тариф ×{tariffs.nightWeekendMultiplier} (ночь / выходной)
+                      {tr(
+                        lang,
+                        `Тариф ×${tariffs.nightWeekendMultiplier} (ночь / выходной)`,
+                        `Tarif ×${tariffs.nightWeekendMultiplier} (noapte / weekend)`
+                      )}
                     </div>
                     <div className="text-xs text-slate-500">
-                      Ночь (21:00–07:00), выходные и праздники
+                      {tr(
+                        lang,
+                        'Ночь (21:00–07:00), выходные и праздники',
+                        'Noapte (21:00–07:00), weekend și sărbători'
+                      )}
                     </div>
                   </div>
                 </div>
                 <ToggleSwitch
                   checked={state.doubleRateEnabled}
                   onChange={(val) => update({ doubleRateEnabled: val })}
-                  ariaLabel="Включить тариф ×2 за ночь, выходные и праздники"
+                  ariaLabel={tr(
+                    lang,
+                    'Включить тариф ×2 за ночь, выходные и праздники',
+                    'Activează tarif ×2 pentru noapte, weekend și sărbători'
+                  )}
                 />
               </div>
 
@@ -1007,20 +1203,31 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900">
-                      Пригород Кишинёва (+{formatMoney(tariffs.suburbPerLoaderRate)}{' '}
-                      лей/чел)
+                      {tr(
+                        lang,
+                        `Пригород Кишинёва (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${tr(lang, 'чел', 'pers')})`,
+                        `Suburbia Chișinău (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${personUnit})`
+                      )}
                     </div>
                     <div className="text-xs text-slate-500">
                       {state.suburbEnabled
-                        ? `${calc.suburbLoadersCount} чел. × ${formatMoney(tariffs.suburbPerLoaderRate)} = +${formatMoney(calc.suburbTotal)} лей`
-                        : 'Добавляет по 100 лей за каждого грузчика'}
+                        ? `${calc.suburbLoadersCount} ${personUnit} × ${formatMoney(tariffs.suburbPerLoaderRate)} = +${formatMoney(calc.suburbTotal)} ${cur}`
+                        : tr(
+                            lang,
+                            `Добавляет по ${formatMoney(tariffs.suburbPerLoaderRate)} ${cur} за каждого грузчика`,
+                            `Adaugă câte ${formatMoney(tariffs.suburbPerLoaderRate)} ${cur} pentru fiecare hamal`
+                          )}
                     </div>
                   </div>
                 </div>
                 <ToggleSwitch
                   checked={state.suburbEnabled}
                   onChange={(val) => update({ suburbEnabled: val })}
-                  ariaLabel="Включить доплату за пригород Кишинёва"
+                  ariaLabel={tr(
+                    lang,
+                    'Включить доплату за пригород Кишинёва',
+                    'Activează adaousul pentru suburbia Chișinău'
+                  )}
                 />
               </div>
 
@@ -1028,13 +1235,21 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               <div className="py-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-slate-600">
-                    Комментарий к заказу (для «Мой доход», клиенту не виден)
+                    {tr(
+                      lang,
+                      'Комментарий к заказу (для «Мой доход», клиенту не виден)',
+                      'Comentariu la comandă (pentru «Venitul meu», nu se vede în deviz)'
+                    )}
                   </span>
                   <input
                     type="text"
                     value={state.orderComment}
                     onChange={(e) => update({ orderComment: e.target.value })}
-                    placeholder="Адрес, имя клиента, этаж, детали..."
+                    placeholder={tr(
+                      lang,
+                      'Адрес, имя клиента, этаж, детали...',
+                      'Adresă, nume client, etaj, detalii...'
+                    )}
                     className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
                   />
                 </label>
@@ -1049,7 +1264,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/60 hover:text-slate-900"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Сбросить калькулятор</span>
+              <span>
+                {tr(lang, 'Сбросить калькулятор', 'Resetează calculatorul')}
+              </span>
             </button>
           </div>
         </div>
@@ -1059,23 +1276,32 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
             <div>
               <div className="text-xs font-semibold text-slate-500">
-                Итого за заказ (без чаевых)
+                {tr(
+                  lang,
+                  'Итого за заказ (без чаевых)',
+                  'Total comandă (fără bacșiș)'
+                )}
               </div>
               <div className="mt-1 font-mono text-4xl font-extrabold text-slate-900 tabular-nums">
-                {formatMoney(calc.grandTotal)} лей
+                {formatMoney(calc.grandTotal)} {cur}
               </div>
               <div className="mt-2 border-t border-slate-100 pt-2.5">
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-medium text-slate-600">
-                    На 1 грузчика (моя доля)
+                    {tr(
+                      lang,
+                      'На 1 грузчика (моя доля)',
+                      'Per hamal (partea mea)'
+                    )}
                   </span>
                   <span className="font-mono text-lg font-bold text-emerald-700 tabular-nums">
-                    {formatMoney(calc.myShareTotal)} лей
+                    {formatMoney(calc.myShareTotal)} {cur}
                   </span>
                 </div>
                 {calc.tipsPerLoader > 0 && (
                   <div className="mt-0.5 text-right text-xs text-slate-500">
-                    включая чаевые +{formatMoney(calc.tipsPerLoader)} лей/чел.
+                    {tr(lang, 'включая чаевые', 'inclusiv bacșiș')} +
+                    {formatMoney(calc.tipsPerLoader)} {cur}/{personUnit}
                   </div>
                 )}
               </div>
@@ -1085,66 +1311,93 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             <div className="space-y-2 border-t border-slate-100 pt-4 text-sm">
               {calc.hourlyTotal > 0 && (
                 <div className="flex justify-between gap-2 text-slate-700">
-                  <span>Почасовая ({state.hourlyLoadersCount} чел.)</span>
+                  <span>
+                    {tr(lang, 'Почасовая', 'Lucru pe oră')} (
+                    {state.hourlyLoadersCount} {personUnit})
+                  </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    {formatMoney(calc.hourlyTotal)} лей
+                    {formatMoney(calc.hourlyTotal)} {cur}
                   </span>
                 </div>
               )}
               {calc.materialsTotal > 0 && (
                 <div className="flex justify-between gap-2 text-slate-700">
-                  <span>Стройматериалы ({state.materialsLoadersCount} чел.)</span>
+                  <span>
+                    {tr(lang, 'Стройматериалы', 'Materiale de construcție')} (
+                    {state.materialsLoadersCount} {personUnit})
+                  </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    {formatMoney(calc.materialsTotal)} лей
+                    {formatMoney(calc.materialsTotal)} {cur}
                   </span>
                 </div>
               )}
               {calc.roofingRollsTotal > 0 && (
                 <div className="flex justify-between gap-2 text-slate-700">
-                  <span>Рубероид ({state.roofingLoadersCount} чел.)</span>
+                  <span>
+                    {tr(lang, 'Рубероид', 'Ruberoid')} (
+                    {state.roofingLoadersCount} {personUnit})
+                  </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    {formatMoney(calc.roofingRollsTotal)} лей
+                    {formatMoney(calc.roofingRollsTotal)} {cur}
                   </span>
                 </div>
               )}
               {calc.pianoTotal > 0 && (
                 <div className="flex justify-between gap-2 text-slate-700">
-                  <span>Пианино ({state.heavyLoadersCount} чел.)</span>
+                  <span>
+                    {tr(lang, 'Пианино', 'Pianină')} ({state.heavyLoadersCount}{' '}
+                    {personUnit})
+                  </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    {formatMoney(calc.pianoTotal)} лей
+                    {formatMoney(calc.pianoTotal)} {cur}
                   </span>
                 </div>
               )}
               {calc.heavyItemsTotal > 0 && (
                 <div className="flex justify-between gap-2 text-slate-700">
-                  <span>Тяжести и сборка ({state.heavyLoadersCount} чел.)</span>
+                  <span>
+                    {tr(lang, 'Тяжести и сборка', 'Greutăți și asamblare')} (
+                    {state.heavyLoadersCount} {personUnit})
+                  </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    {formatMoney(calc.heavyItemsTotal)} лей
+                    {formatMoney(calc.heavyItemsTotal)} {cur}
                   </span>
                 </div>
               )}
               {calc.multiplierActive && calc.baseWorksTotal > 0 && (
                 <div className="flex justify-between gap-2 font-semibold text-amber-700">
-                  <span>Тариф (Ночь / Выходной) на базу</span>
+                  <span>
+                    {tr(
+                      lang,
+                      'Тариф (Ночь / Выходной) на базу',
+                      'Tarif (Noapte / Weekend) la bază'
+                    )}
+                  </span>
                   <span className="font-mono tabular-nums">
                     ×{calc.multiplierValue} (
-                    {formatMoney(calc.multipliedBaseWorksTotal)} лей)
+                    {formatMoney(calc.multipliedBaseWorksTotal)} {cur})
                   </span>
                 </div>
               )}
               {calc.roofingAccessTotal > 0 && (
                 <div className="flex justify-between gap-2 text-slate-700">
-                  <span>Подъём на крышу ({state.roofingLoadersCount} чел.)</span>
+                  <span>
+                    {tr(lang, 'Подъём на крышу', 'Ridicare pe acoperiș')} (
+                    {state.roofingLoadersCount} {personUnit})
+                  </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    +{formatMoney(calc.roofingAccessTotal)} лей
+                    +{formatMoney(calc.roofingAccessTotal)} {cur}
                   </span>
                 </div>
               )}
               {calc.suburbTotal > 0 && (
                 <div className="flex justify-between gap-2 text-slate-700">
-                  <span>Пригород Кишинёва ({calc.suburbLoadersCount} чел.)</span>
+                  <span>
+                    {tr(lang, 'Пригород Кишинёва', 'Suburbia Chișinău')} (
+                    {calc.suburbLoadersCount} {personUnit})
+                  </span>
                   <span className="font-mono font-semibold tabular-nums">
-                    +{formatMoney(calc.suburbTotal)} лей
+                    +{formatMoney(calc.suburbTotal)} {cur}
                   </span>
                 </div>
               )}
@@ -1154,7 +1407,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
               <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
                 <Calendar className="h-4 w-4 text-slate-500" />
-                Дата заказа
+                {tr(lang, 'Дата заказа', 'Data comenzii')}
               </span>
               <input
                 type="date"
@@ -1174,9 +1427,12 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-3.5 py-3 text-sm font-semibold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                 >
                   <FileText className="h-4 w-4 shrink-0" />
-                  <span className="truncate">Смета для клиента</span>
+                  <span className="truncate">
+                    {tr(lang, 'Смета для клиента', 'Deviz pentru client')}
+                  </span>
                 </button>
                 <MessengerShareButtons
+                  lang={lang}
                   estimateText={estimateText}
                   disabled={calc.grandTotal <= 0}
                   variant="compact"
@@ -1191,7 +1447,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-emerald-800 disabled:opacity-40 whitespace-nowrap"
               >
                 <Check className="h-4 w-4" />
-                <span>+ В мой доход</span>
+                <span>{tr(lang, '+ В мой доход', '+ În venitul meu')}</span>
               </button>
             </div>
           </div>
@@ -1205,21 +1461,22 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-baseline gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">
-                  Итого:
+                  {tr(lang, 'Итого:', 'Total:')}
                 </span>
                 <span className="font-mono text-lg font-extrabold text-slate-900 tabular-nums truncate">
-                  {formatMoney(calc.grandTotal)} лей
+                  {formatMoney(calc.grandTotal)} {cur}
                 </span>
               </div>
               <div className="text-xs text-slate-600">
-                На 1 грузчика:{' '}
+                {tr(lang, 'На 1 грузчика:', 'Per hamal:')}{' '}
                 <strong className="font-mono text-emerald-700 tabular-nums">
-                  {formatMoney(calc.myShareTotal)} лей
+                  {formatMoney(calc.myShareTotal)} {cur}
                 </strong>
               </div>
               {calc.tipsPerLoader > 0 && (
                 <div className="text-[11px] leading-tight text-slate-500">
-                  с чаевыми +{formatMoney(calc.tipsPerLoader)} лей/чел.
+                  {tr(lang, 'с чаевыми', 'cu bacșiș')} +
+                  {formatMoney(calc.tipsPerLoader)} {cur}/{personUnit}
                 </div>
               )}
             </div>
@@ -1230,7 +1487,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 type="date"
                 value={state.selectedDate}
                 onChange={(e) => update({ selectedDate: e.target.value })}
-                aria-label="Дата заказа"
+                aria-label={tr(lang, 'Дата заказа', 'Data comenzii')}
                 className="w-[108px] bg-transparent font-mono text-xs font-semibold text-slate-900 focus:outline-none"
               />
             </label>
@@ -1245,12 +1502,15 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl bg-slate-900 px-2.5 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
               >
                 <FileText className="h-4 w-4 shrink-0" />
-                <span className="min-[410px]:hidden">Смета</span>
+                <span className="min-[410px]:hidden">
+                  {tr(lang, 'Смета', 'Deviz')}
+                </span>
                 <span className="hidden min-[410px]:inline truncate">
-                  Смета для клиента
+                  {tr(lang, 'Смета для клиента', 'Deviz pentru client')}
                 </span>
               </button>
               <MessengerShareButtons
+                lang={lang}
                 estimateText={estimateText}
                 disabled={calc.grandTotal <= 0}
                 variant="compact"
@@ -1265,7 +1525,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
             >
               <Check className="h-4 w-4 shrink-0" />
-              <span className="truncate">+ В мой доход</span>
+              <span className="truncate">
+                {tr(lang, '+ В мой доход', '+ În venitul meu')}
+              </span>
             </button>
           </div>
         </div>
@@ -1275,6 +1537,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 };
 
 interface EmbeddedTipsSectionProps {
+  lang: AppLanguage;
   tips: number;
   comment: string;
   loadersCount: number;
@@ -1284,6 +1547,7 @@ interface EmbeddedTipsSectionProps {
 }
 
 const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
+  lang,
   tips,
   comment,
   loadersCount,
@@ -1291,6 +1555,7 @@ const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
   onCommentChange,
   noTopBorder = false,
 }) => {
+  const cur = getCurrency(lang);
   const safeLoaders = Math.max(1, loadersCount);
   const perLoader = Math.round(Math.max(0, tips) / safeLoaders);
 
@@ -1302,11 +1567,15 @@ const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-slate-700">
-          Чаевые сверху (не попадают в смету клиента)
+          {tr(
+            lang,
+            'Чаевые сверху (не попадают в смету клиента)',
+            'Bacșiș separat (nu intră în devizul clientului)'
+          )}
         </span>
         {tips > 0 && (
           <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums shrink-0">
-            +{formatMoney(perLoader)} лей/чел
+            +{formatMoney(perLoader)} {cur}/{tr(lang, 'чел', 'pers')}
           </span>
         )}
       </div>
@@ -1318,12 +1587,16 @@ const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
             onChange={onTipsChange}
             min={0}
             emptyWhenZero
-            placeholder="Чаевые, лей"
-            ariaLabel="Сумма чаевых в леях"
+            placeholder={tr(lang, 'Чаевые, лей', 'Bacșiș, lei')}
+            ariaLabel={tr(
+              lang,
+              'Сумма чаевых в леях',
+              'Suma bacșișului în lei'
+            )}
             className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
           />
           <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
-            лей
+            {cur}
           </span>
         </div>
 
@@ -1331,8 +1604,12 @@ const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
           type="text"
           value={comment}
           onChange={(e) => onCommentChange(e.target.value)}
-          placeholder="Комментарий к чаевым (необязат.)"
-          aria-label="Комментарий к чаевым"
+          placeholder={tr(
+            lang,
+            'Комментарий к чаевым (необязат.)',
+            'Comentariu la bacșiș (opțional)'
+          )}
+          aria-label={tr(lang, 'Комментарий к чаевым', 'Comentariu la bacșiș')}
           className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
         />
       </div>
@@ -1341,6 +1618,7 @@ const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
 };
 
 interface MaterialRowProps {
+  lang: AppLanguage;
   title: string;
   subtitle?: string;
   floor: number;
@@ -1353,6 +1631,7 @@ interface MaterialRowProps {
 }
 
 const MaterialRow: React.FC<MaterialRowProps> = ({
+  lang,
   title,
   subtitle,
   floor,
@@ -1363,6 +1642,10 @@ const MaterialRow: React.FC<MaterialRowProps> = ({
   onQtyChange,
   extraControl,
 }) => {
+  const cur = getCurrency(lang);
+  const pcsUnit = tr(lang, 'шт', 'buc');
+  const floorUnit = tr(lang, 'эт.', 'et.');
+
   return (
     <div
       className={`py-3.5 space-y-2.5 transition-colors ${
@@ -1376,26 +1659,28 @@ const MaterialRow: React.FC<MaterialRowProps> = ({
           {extraControl && <div className="mt-1">{extraControl}</div>}
         </div>
         <span className="font-mono text-sm font-bold text-slate-900 tabular-nums shrink-0">
-          {formatMoney(total)} лей
+          {formatMoney(total)} {cur}
         </span>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5">
-        <PricePerUnitInput value={price} onChange={onPriceChange} />
+        <PricePerUnitInput lang={lang} value={price} onChange={onPriceChange} />
         <StepperInput
           value={qty}
           onChange={onQtyChange}
           min={0}
           max={9999}
-          suffix="шт"
+          suffix={pcsUnit}
           compact
         />
       </div>
 
       {total > 0 && (
         <div className="text-xs text-slate-500">
-          {qty} шт. × {floor} эт. × {formatMoney(price)} лей ={' '}
-          <strong className="text-slate-900">{formatMoney(total)} лей</strong>
+          {qty} {pcsUnit}. × {floor} {floorUnit} × {formatMoney(price)} {cur} ={' '}
+          <strong className="text-slate-900">
+            {formatMoney(total)} {cur}
+          </strong>
         </div>
       )}
     </div>
@@ -1403,14 +1688,17 @@ const MaterialRow: React.FC<MaterialRowProps> = ({
 };
 
 interface PricePerUnitInputProps {
+  lang: AppLanguage;
   value: number;
   onChange: (val: number) => void;
 }
 
 const PricePerUnitInput: React.FC<PricePerUnitInputProps> = ({
+  lang,
   value,
   onChange,
 }) => {
+  const cur = getCurrency(lang);
   return (
     <div className="relative flex items-center">
       <NumericInput
@@ -1418,12 +1706,16 @@ const PricePerUnitInput: React.FC<PricePerUnitInputProps> = ({
         onChange={onChange}
         min={0}
         emptyWhenZero
-        placeholder="Цена за 1 этаж"
-        ariaLabel="Цена за 1 шт. за этаж в леях"
+        placeholder={tr(lang, 'Цена за 1 этаж', 'Preț per 1 etaj')}
+        ariaLabel={tr(
+          lang,
+          'Цена за 1 шт. за этаж в леях',
+          'Preț per 1 buc. per etaj în lei'
+        )}
         className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-14 font-mono text-base font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
       />
       <span className="pointer-events-none absolute right-3 text-[11px] font-semibold text-slate-500">
-        лей/эт
+        {cur}/{tr(lang, 'эт', 'et')}
       </span>
     </div>
   );

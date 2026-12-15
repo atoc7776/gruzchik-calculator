@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import {
+  AppLanguage,
   CalculatorState,
   IncomeEntry,
   TariffSettings,
@@ -11,11 +12,13 @@ import {
   calculateOrder,
   formatMoney,
 } from '../utils/calculations';
+import { getCurrency, tr } from '../utils/i18n';
 import { NumericInput } from './NumericInput';
 import { StepperInput } from './StepperInput';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface EditIncomeEntryModalProps {
+  lang: AppLanguage;
   entry: IncomeEntry | null;
   tariffs: TariffSettings;
   onClose: () => void;
@@ -23,11 +26,19 @@ interface EditIncomeEntryModalProps {
 }
 
 export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
+  lang,
   entry,
   tariffs,
   onClose,
   onSave,
 }) => {
+  const cur = getCurrency(lang);
+  const personUnit = tr(lang, 'чел.', 'pers.');
+  const hourUnit = tr(lang, 'ч', 'h');
+  const minUnit = tr(lang, 'мин', 'min');
+  const floorUnit = tr(lang, 'эт.', 'et.');
+  const rollUnit = tr(lang, 'рул.', 'rol.');
+  const pcsUnit = tr(lang, 'шт', 'buc');
   const [editState, setEditState] = useState<CalculatorState | null>(null);
 
   // Fallback state for manual/legacy entries without structured details
@@ -89,7 +100,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
   const handleSaveStructured = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editState || !recalc) return;
-    const rebuilt = buildIncomeEntryFromCalculator(editState, recalc);
+    const rebuilt = buildIncomeEntryFromCalculator(editState, recalc, lang);
     onSave({
       ...rebuilt,
       id: entry.id,
@@ -115,7 +126,8 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
       ...(manualOrderTotal > 0
         ? { orderTotal: Math.round(manualOrderTotal) }
         : {}),
-      summary: manualSummary.trim() || 'Запись вручную',
+      summary:
+        manualSummary.trim() || tr(lang, 'Запись вручную', 'Adăugat manual'),
       ...(manualTipsTotal > 0 ? { tipsTotal: Math.round(manualTipsTotal) } : {}),
       ...(tipsPerLoader > 0 ? { tipsPerLoader } : {}),
       ...(trimmedTipsComment ? { tipsComment: trimmedTipsComment } : {}),
@@ -192,16 +204,24 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                Редактировать заказ
+                {tr(lang, 'Редактировать заказ', 'Editează comanda')}
               </h2>
               <p className="text-xs text-slate-500">
-                Суммы пересчитываются автоматически
+                {tr(
+                  lang,
+                  'Суммы пересчитываются автоматически',
+                  'Sumele se recalculează automat'
+                )}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Закрыть редактирование"
+              aria-label={tr(
+                lang,
+                'Закрыть редактирование',
+                'Închide editarea'
+              )}
               className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
             >
               <X className="h-5 w-5" />
@@ -216,7 +236,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold text-slate-600">
-                  Дата заказа
+                  {tr(lang, 'Дата заказа', 'Data comenzii')}
                 </span>
                 <input
                   type="date"
@@ -227,12 +247,12 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
               </label>
 
               <StepperInput
-                label="Количество грузчиков"
+                label={tr(lang, 'Количество грузчиков', 'Hamali')}
                 value={loadersValue}
                 onChange={setLoaders}
                 min={1}
                 max={20}
-                suffix="чел."
+                suffix={personUnit}
                 compact
               />
             </div>
@@ -241,50 +261,58 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             {workType === 'hourly' && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
                 <div className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Почасовая работа
+                  {tr(lang, 'Почасовая работа', 'Lucru pe oră')}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <StepperInput
-                    label="Часы"
+                    label={tr(lang, 'Часы', 'Ore')}
                     value={editState.hours}
                     onChange={(hours) => updateCalc({ hours })}
                     min={0}
                     max={24}
-                    suffix="ч"
+                    suffix={hourUnit}
                     compact
                   />
                   <StepperInput
-                    label="Минуты"
+                    label={tr(lang, 'Минуты', 'Minute')}
                     value={editState.minutes}
                     onChange={(minutes) => updateCalc({ minutes })}
                     min={0}
                     max={59}
-                    suffix="мин"
+                    suffix={minUnit}
                     compact
                   />
                 </div>
 
                 <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
                   <span className="text-xs font-semibold text-slate-700">
-                    Пешком выше 5-го этажа
+                    {tr(
+                      lang,
+                      'Пешком выше 5-го этажа',
+                      'Pe jos peste etajul 5'
+                    )}
                   </span>
                   <ToggleSwitch
                     checked={editState.walkUpEnabled}
                     onChange={(walkUpEnabled) =>
                       updateCalc({ walkUpEnabled, walkUpSynced: true })
                     }
-                    ariaLabel="Пешком выше 5-го этажа"
+                    ariaLabel={tr(
+                      lang,
+                      'Пешком выше 5-го этажа',
+                      'Pe jos peste etajul 5'
+                    )}
                   />
                 </div>
 
                 {editState.walkUpEnabled && (
                   <StepperInput
-                    label="Этаж без лифта"
+                    label={tr(lang, 'Этаж без лифта', 'Etaj fără lift')}
                     value={editState.walkUpFloor}
                     onChange={(walkUpFloor) => updateCalc({ walkUpFloor })}
                     min={1}
                     max={30}
-                    suffix="эт."
+                    suffix={floorUnit}
                     compact
                   />
                 )}
@@ -294,21 +322,33 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             {workType === 'materials' && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
                 <div className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Стройматериалы и мусор
+                  {tr(
+                    lang,
+                    'Стройматериалы и мусор',
+                    'Materiale de construcție și moloz'
+                  )}
                 </div>
                 <StepperInput
-                  label="Этаж подъёма / спуска"
+                  label={tr(
+                    lang,
+                    'Этаж подъёма / спуска',
+                    'Etaj urcare / coborâre'
+                  )}
                   value={editState.materialsFloor}
                   onChange={(materialsFloor) => updateCalc({ materialsFloor })}
                   min={1}
                   max={30}
-                  suffix="эт."
+                  suffix={floorUnit}
                   compact
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block space-y-1">
                     <span className="text-[11px] font-semibold text-slate-600">
-                      До 30 кг: цена/эт
+                      {tr(
+                        lang,
+                        'До 30 кг: цена/эт',
+                        `Până la 30 kg: ${cur}/et`
+                      )}
                     </span>
                     <NumericInput
                       value={editState.bags30.price}
@@ -325,7 +365,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   </label>
                   <label className="block space-y-1">
                     <span className="text-[11px] font-semibold text-slate-600">
-                      До 30 кг: шт
+                      {tr(lang, 'До 30 кг: шт', `Până la 30 kg: ${pcsUnit}`)}
                     </span>
                     <NumericInput
                       value={editState.bags30.qty}
@@ -340,7 +380,11 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   </label>
                   <label className="block space-y-1">
                     <span className="text-[11px] font-semibold text-slate-600">
-                      От 40 кг: цена/эт
+                      {tr(
+                        lang,
+                        'От 40 кг: цена/эт',
+                        `De la 40 kg: ${cur}/et`
+                      )}
                     </span>
                     <NumericInput
                       value={editState.bags40.price}
@@ -357,7 +401,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   </label>
                   <label className="block space-y-1">
                     <span className="text-[11px] font-semibold text-slate-600">
-                      От 40 кг: шт
+                      {tr(lang, 'От 40 кг: шт', `De la 40 kg: ${pcsUnit}`)}
                     </span>
                     <NumericInput
                       value={editState.bags40.qty}
@@ -372,7 +416,11 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   </label>
                   <label className="block space-y-1">
                     <span className="text-[11px] font-semibold text-slate-600">
-                      Гипсокартон: цена/эт
+                      {tr(
+                        lang,
+                        'Гипсокартон: цена/эт',
+                        `Gips-carton: ${cur}/et`
+                      )}
                     </span>
                     <NumericInput
                       value={editState.drywall.price}
@@ -389,7 +437,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   </label>
                   <label className="block space-y-1">
                     <span className="text-[11px] font-semibold text-slate-600">
-                      Гипсокартон: шт
+                      {tr(lang, 'Гипсокартон: шт', `Gips-carton: ${pcsUnit}`)}
                     </span>
                     <NumericInput
                       value={editState.drywall.qty}
@@ -411,39 +459,46 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             {workType === 'roofing' && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
                 <div className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Рубероид
+                  {tr(lang, 'Рубероид', 'Ruberoid')}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <StepperInput
-                    label="Рулонов"
+                    label={tr(lang, 'Рулонов', 'Rulouri')}
                     value={editState.rollsCount}
                     onChange={(rollsCount) => updateCalc({ rollsCount })}
                     min={0}
                     max={500}
-                    suffix="рул."
+                    suffix={rollUnit}
                     compact
                   />
                   <StepperInput
-                    label="Этаж"
+                    label={tr(lang, 'Этаж', 'Etaj')}
                     value={editState.roofingFloor}
                     onChange={(roofingFloor) => updateCalc({ roofingFloor })}
                     min={1}
                     max={30}
-                    suffix="эт."
+                    suffix={floorUnit}
                     compact
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
                   <span className="text-xs font-semibold text-slate-700">
-                    Подъём на крышу (+{formatMoney(editState.roofAccessFeePerLoader)}{' '}
-                    лей/чел)
+                    {tr(
+                      lang,
+                      `Подъём на крышу (+${formatMoney(editState.roofAccessFeePerLoader)} ${cur}/${tr(lang, 'чел', 'pers')})`,
+                      `Ridicare pe acoperiș (+${formatMoney(editState.roofAccessFeePerLoader)} ${cur}/${personUnit})`
+                    )}
                   </span>
                   <ToggleSwitch
                     checked={editState.roofAccessEnabled}
                     onChange={(roofAccessEnabled) =>
                       updateCalc({ roofAccessEnabled })
                     }
-                    ariaLabel="Подъём на крышу"
+                    ariaLabel={tr(
+                      lang,
+                      'Подъём на крышу',
+                      'Ridicare pe acoperiș'
+                    )}
                   />
                 </div>
               </div>
@@ -453,19 +508,19 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                    Пианино и тяжести
+                    {tr(lang, 'Пианино и тяжести', 'Pianină și greutăți')}
                   </span>
                   <ToggleSwitch
                     checked={editState.pianoEnabled}
                     onChange={(pianoEnabled) => updateCalc({ pianoEnabled })}
-                    ariaLabel="Режим пианино"
+                    ariaLabel={tr(lang, 'Режим пианино', 'Regim pianină')}
                   />
                 </div>
 
                 {editState.pianoEnabled && (
                   <div className="grid grid-cols-2 gap-3">
                     <StepperInput
-                      label="Норматив (мест)"
+                      label={tr(lang, 'Норматив (мест)', 'Normă (locuri)')}
                       value={editState.pianoNorm}
                       onChange={(pianoNorm) => updateCalc({ pianoNorm })}
                       min={1}
@@ -473,14 +528,14 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                       compact
                     />
                     <StepperInput
-                      label="Сумма этажей"
+                      label={tr(lang, 'Сумма этажей', 'Total etaje')}
                       value={editState.pianoTotalFloors}
                       onChange={(pianoTotalFloors) =>
                         updateCalc({ pianoTotalFloors })
                       }
                       min={0}
                       max={60}
-                      suffix="эт."
+                      suffix={floorUnit}
                       compact
                     />
                   </div>
@@ -489,7 +544,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                 <div className="space-y-2 border-t border-slate-200/70 pt-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-600">
-                      Договорные позиции
+                      {tr(lang, 'Договорные позиции', 'Poziții negociate')}
                     </span>
                     <button
                       type="button"
@@ -508,7 +563,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                       className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span>Позиция</span>
+                      <span>{tr(lang, 'Позиция', 'Poziție')}</span>
                     </button>
                   </div>
                   {editState.heavyItems.map((hi) => (
@@ -525,7 +580,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                             ),
                           })
                         }
-                        placeholder="Название"
+                        placeholder={tr(lang, 'Название', 'Denumire')}
                         className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                       />
                       <NumericInput
@@ -539,7 +594,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                         }
                         min={0}
                         emptyWhenZero
-                        placeholder="Лей"
+                        placeholder={tr(lang, 'Лей', 'Lei')}
                         className="h-10 w-24 rounded-xl border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold"
                       />
                       <button
@@ -551,7 +606,11 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                             ),
                           })
                         }
-                        aria-label="Удалить позицию"
+                        aria-label={tr(
+                          lang,
+                          'Удалить позицию',
+                          'Șterge poziția'
+                        )}
                         className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-red-700"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -566,25 +625,36 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             <div className="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-slate-800">
-                  Тариф ×{tariffs.nightWeekendMultiplier} (ночь / выходной)
+                  {tr(
+                    lang,
+                    `Тариф ×${tariffs.nightWeekendMultiplier} (ночь / выходной)`,
+                    `Tarif ×${tariffs.nightWeekendMultiplier} (noapte / weekend)`
+                  )}
                 </span>
                 <ToggleSwitch
                   checked={editState.doubleRateEnabled}
                   onChange={(doubleRateEnabled) =>
                     updateCalc({ doubleRateEnabled })
                   }
-                  ariaLabel="Тариф ×2"
+                  ariaLabel={tr(lang, 'Тариф ×2', 'Tarif ×2')}
                 />
               </div>
               <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                 <span className="text-sm font-semibold text-slate-800">
-                  Пригород Кишинёва (+{formatMoney(tariffs.suburbPerLoaderRate)}{' '}
-                  лей/чел)
+                  {tr(
+                    lang,
+                    `Пригород Кишинёва (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/чел)`,
+                    `Suburbia Chișinău (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${personUnit})`
+                  )}
                 </span>
                 <ToggleSwitch
                   checked={editState.suburbEnabled}
                   onChange={(suburbEnabled) => updateCalc({ suburbEnabled })}
-                  ariaLabel="Пригород Кишинёва"
+                  ariaLabel={tr(
+                    lang,
+                    'Пригород Кишинёва',
+                    'Suburbia Chișinău'
+                  )}
                 />
               </div>
             </div>
@@ -593,7 +663,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-slate-600">
-                  Чаевые сверху (лей)
+                  {tr(lang, `Чаевые сверху (${cur})`, `Bacșiș (${cur})`)}
                 </span>
                 <div className="relative flex items-center">
                   <NumericInput
@@ -605,20 +675,24 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                     className={numInputClass}
                   />
                   <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
-                    лей
+                    {cur}
                   </span>
                 </div>
               </label>
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-slate-600">
-                  Комментарий к чаевым
+                  {tr(lang, 'Комментарий к чаевым', 'Comentariu la bacșiș')}
                 </span>
                 <input
                   type="text"
                   value={tipsCommentValue}
                   onChange={(e) => setTipsCommentValue(e.target.value)}
-                  placeholder="Напр.: благодарность от хозяина"
+                  placeholder={tr(
+                    lang,
+                    'Напр.: благодарность от хозяина',
+                    'Ex.: mulțumire de la client'
+                  )}
                   className={inputClass}
                 />
               </label>
@@ -626,13 +700,21 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
 
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-slate-600">
-                Комментарий к заказу (адрес, клиент, детали)
+                {tr(
+                  lang,
+                  'Комментарий к заказу (адрес, клиент, детали)',
+                  'Comentariu la comandă (adresă, client, detalii)'
+                )}
               </span>
               <input
                 type="text"
                 value={editState.orderComment}
                 onChange={(e) => updateCalc({ orderComment: e.target.value })}
-                placeholder="Напр.: Ботаника, ул. Дачия 15, Андрей"
+                placeholder={tr(
+                  lang,
+                  'Напр.: Ботаника, ул. Дачия 15, Андрей',
+                  'Ex.: Botanica, str. Dacia 15, Andrei'
+                )}
                 className={inputClass}
               />
             </label>
@@ -641,14 +723,19 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             <div className="rounded-xl bg-slate-900 text-white p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[11px] text-slate-400">
-                  Заказ: {formatMoney(recalc.grandTotal)} лей
+                  {tr(lang, 'Заказ:', 'Comandă:')} {formatMoney(recalc.grandTotal)}{' '}
+                  {cur}
                 </div>
                 <div className="text-xs font-semibold text-slate-200">
-                  Мой заработок (1 чел.):
+                  {tr(
+                    lang,
+                    'Мой заработок (1 чел.):',
+                    'Venitul meu (1 pers.):'
+                  )}
                 </div>
               </div>
               <div className="font-mono text-xl font-extrabold text-[#FACC15] tabular-nums">
-                {formatMoney(recalc.myShareTotal)} лей
+                {formatMoney(recalc.myShareTotal)} {cur}
               </div>
             </div>
 
@@ -658,14 +745,14 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                 onClick={onClose}
                 className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
-                Отмена
+                {tr(lang, 'Отмена', 'Anulează')}
               </button>
               <button
                 type="submit"
                 disabled={recalc.myShareTotal <= 0}
                 className="min-h-[48px] flex-1 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-40"
               >
-                Сохранить изменения
+                {tr(lang, 'Сохранить изменения', 'Salvează modificările')}
               </button>
             </div>
           </form>
@@ -681,16 +768,20 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              Редактировать запись
+              {tr(lang, 'Редактировать запись', 'Editează înregistrarea')}
             </h2>
             <p className="text-xs text-slate-500">
-              Измените сумму, надбавки или заметки к заказу
+              {tr(
+                lang,
+                'Измените сумму, надбавки или заметки к заказу',
+                'Modificați suma, adaousurile sau notițele comenzii'
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть редактирование"
+            aria-label={tr(lang, 'Закрыть редактирование', 'Închide editarea')}
             className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-5 w-5" />
@@ -703,7 +794,9 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-600">Дата</span>
+              <span className="text-xs font-semibold text-slate-600">
+                {tr(lang, 'Дата', 'Data')}
+              </span>
               <input
                 type="date"
                 value={manualDate}
@@ -713,25 +806,29 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             </label>
 
             <StepperInput
-              label="Количество грузчиков"
+              label={tr(lang, 'Количество грузчиков', 'Hamali')}
               value={manualLoaders}
               onChange={setManualLoaders}
               min={1}
               max={20}
-              suffix="чел."
+              suffix={personUnit}
               compact
             />
           </div>
 
           <label className="block space-y-1">
             <span className="text-xs font-semibold text-slate-600">
-              Описание работ
+              {tr(lang, 'Описание работ', 'Descrierea lucrărilor')}
             </span>
             <input
               type="text"
               value={manualSummary}
               onChange={(e) => setManualSummary(e.target.value)}
-              placeholder="Напр. Переезд квартиры"
+              placeholder={tr(
+                lang,
+                'Напр. Переезд квартиры',
+                'Ex. Mutare apartament'
+              )}
               className={inputClass}
             />
           </label>
@@ -739,7 +836,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-slate-600">
-                Мой заработок (лей)
+                {tr(lang, `Мой заработок (${cur})`, `Venitul meu (${cur})`)}
               </span>
               <div className="relative flex items-center">
                 <NumericInput
@@ -750,14 +847,18 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   className={numInputClass}
                 />
                 <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
-                  лей
+                  {cur}
                 </span>
               </div>
             </label>
 
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-slate-600">
-                Заказ целиком (лей, необяз.)
+                {tr(
+                  lang,
+                  `Заказ целиком (${cur}, необяз.)`,
+                  `Total comandă (${cur}, opțional)`
+                )}
               </span>
               <div className="relative flex items-center">
                 <NumericInput
@@ -769,7 +870,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   className={numInputClass}
                 />
                 <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
-                  лей
+                  {cur}
                 </span>
               </div>
             </label>
@@ -778,32 +879,36 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
           <div className="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-slate-800">
-                Тариф ×2 (ночь / выходной)
+                {tr(
+                  lang,
+                  'Тариф ×2 (ночь / выходной)',
+                  'Tarif ×2 (noapte / weekend)'
+                )}
               </span>
               <ToggleSwitch
                 checked={manualDoubleRate}
                 onChange={setManualDoubleRate}
-                ariaLabel="Тариф ×2"
+                ariaLabel={tr(lang, 'Тариф ×2', 'Tarif ×2')}
               />
             </div>
             <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
               <span className="text-sm font-semibold text-slate-800">
-                Пригород Кишинёва
+                {tr(lang, 'Пригород Кишинёва', 'Suburbia Chișinău')}
               </span>
               <ToggleSwitch
                 checked={manualSuburb}
                 onChange={setManualSuburb}
-                ariaLabel="Пригород Кишинёва"
+                ariaLabel={tr(lang, 'Пригород Кишинёва', 'Suburbia Chișinău')}
               />
             </div>
             <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
               <span className="text-sm font-semibold text-slate-800">
-                Подъём на крышу
+                {tr(lang, 'Подъём на крышу', 'Ridicare pe acoperiș')}
               </span>
               <ToggleSwitch
                 checked={manualRoofAccess}
                 onChange={setManualRoofAccess}
-                ariaLabel="Подъём на крышу"
+                ariaLabel={tr(lang, 'Подъём на крышу', 'Ridicare pe acoperiș')}
               />
             </div>
           </div>
@@ -811,7 +916,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-slate-600">
-                Чаевые сверху (лей)
+                {tr(lang, `Чаевые сверху (${cur})`, `Bacșiș (${cur})`)}
               </span>
               <div className="relative flex items-center">
                 <NumericInput
@@ -823,20 +928,24 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   className={numInputClass}
                 />
                 <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
-                  лей
+                  {cur}
                 </span>
               </div>
             </label>
 
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-slate-600">
-                Комментарий к чаевым
+                {tr(lang, 'Комментарий к чаевым', 'Comentariu la bacșiș')}
               </span>
               <input
                 type="text"
                 value={manualTipsComment}
                 onChange={(e) => setManualTipsComment(e.target.value)}
-                placeholder="Напр.: на кофе от клиента"
+                placeholder={tr(
+                  lang,
+                  'Напр.: на кофе от клиента',
+                  'Ex.: de o cafea de la client'
+                )}
                 className={inputClass}
               />
             </label>
@@ -844,13 +953,21 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
 
           <label className="block space-y-1">
             <span className="text-xs font-semibold text-slate-600">
-              Комментарий к заказу (адрес, клиент, детали)
+              {tr(
+                lang,
+                'Комментарий к заказу (адрес, клиент, детали)',
+                'Comentariu la comandă (adresă, client, detalii)'
+              )}
             </span>
             <input
               type="text"
               value={manualOrderComment}
               onChange={(e) => setManualOrderComment(e.target.value)}
-              placeholder="Напр.: Рышкановка, ул. Киевская 4"
+              placeholder={tr(
+                lang,
+                'Напр.: Рышкановка, ул. Киевская 4',
+                'Ex.: Râșcani, str. Kiev 4'
+              )}
               className={inputClass}
             />
           </label>
@@ -861,14 +978,14 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
               onClick={onClose}
               className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Отмена
+              {tr(lang, 'Отмена', 'Anulează')}
             </button>
             <button
               type="submit"
               disabled={manualAmount <= 0}
               className="min-h-[48px] flex-1 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-40"
             >
-              Сохранить изменения
+              {tr(lang, 'Сохранить изменения', 'Salvează modificările')}
             </button>
           </div>
         </form>

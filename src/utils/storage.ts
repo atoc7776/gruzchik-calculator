@@ -1,8 +1,30 @@
-import { IncomeEntry, TariffSettings } from '../types/calculator';
+import {
+  AppLanguage,
+  IncomeEntry,
+  TariffSettings,
+} from '../types/calculator';
 import { DEFAULT_TARIFFS } from './calculations';
 
 const TARIFFS_STORAGE_KEY = 'gruzchik_tariffs_v1';
 const INCOME_STORAGE_KEY = 'gruzchik_income_entries_v1';
+const LANGUAGE_STORAGE_KEY = 'gruzchik_lang_v1';
+
+export function loadLanguage(): AppLanguage {
+  try {
+    const raw = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return raw === 'ro' ? 'ro' : 'ru';
+  } catch {
+    return 'ru';
+  }
+}
+
+export function saveLanguage(lang: AppLanguage): void {
+  try {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
+  } catch {
+    // Ignore storage quota errors silently
+  }
+}
 
 export function loadTariffs(): TariffSettings {
   try {
