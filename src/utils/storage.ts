@@ -1,7 +1,6 @@
 import {
   AppLanguage,
   IncomeEntry,
-  MapProvider,
   Preorder,
   TariffSettings,
 } from '../types/calculator';
@@ -11,7 +10,6 @@ const TARIFFS_STORAGE_KEY = 'gruzchik_tariffs_v1';
 const INCOME_STORAGE_KEY = 'gruzchik_income_entries_v1';
 const PREORDERS_STORAGE_KEY = 'gruzchik_preorders_v1';
 const LANGUAGE_STORAGE_KEY = 'gruzchik_lang_v1';
-const MAP_PROVIDER_STORAGE_KEY = 'gruzchik_map_provider_v1';
 
 export function loadLanguage(): AppLanguage {
   try {
@@ -25,26 +23,6 @@ export function loadLanguage(): AppLanguage {
 export function saveLanguage(lang: AppLanguage): void {
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
-  } catch {
-    // Ignore storage quota errors silently
-  }
-}
-
-export function loadMapProvider(): MapProvider {
-  try {
-    const raw = localStorage.getItem(MAP_PROVIDER_STORAGE_KEY);
-    if (raw === 'yandex' || raw === 'waze' || raw === 'google') {
-      return raw;
-    }
-    return 'google';
-  } catch {
-    return 'google';
-  }
-}
-
-export function saveMapProvider(provider: MapProvider): void {
-  try {
-    localStorage.setItem(MAP_PROVIDER_STORAGE_KEY, provider);
   } catch {
     // Ignore storage quota errors silently
   }

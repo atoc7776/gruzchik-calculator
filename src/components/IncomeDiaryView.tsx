@@ -20,7 +20,6 @@ import {
   Download,
   FileSpreadsheet,
   LogOut,
-  MapPin,
   Pencil,
   Plus,
   RefreshCw,
@@ -32,7 +31,6 @@ import {
 import {
   AppLanguage,
   IncomeEntry,
-  MapProvider,
   Preorder,
   TariffSettings,
 } from '../types/calculator';
@@ -59,14 +57,12 @@ import {
   tr,
   WEEKDAYS_BY_LANG,
 } from '../utils/i18n';
-import { buildMapUrl, extractAddressFromComment } from '../utils/maps';
 
 interface IncomeDiaryViewProps {
   lang: AppLanguage;
   entries: IncomeEntry[];
   preorders: Preorder[];
   tariffs: TariffSettings;
-  mapProvider: MapProvider;
   user: User | null;
   authReady: boolean;
   authError: string | null;
@@ -111,7 +107,6 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   entries,
   preorders,
   tariffs,
-  mapProvider,
   user,
   authReady,
   authError,
@@ -637,7 +632,6 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               {selectedDayInfo.items.map((item) => {
                 const tipsCommentText = item.tipsComment?.trim() || '';
                 const orderCommentText = item.orderComment?.trim() || '';
-                const detectedAddress = extractAddressFromComment(orderCommentText);
                 const tipsShareValue =
                   item.tipsPerLoader ??
                   (item.tipsTotal && item.tipsTotal > 0
@@ -713,21 +707,8 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                       )}
 
                       {orderCommentText && (
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                          <span className="break-words">
-                            {tr(lang, 'Заметка', 'Notă')}: {orderCommentText}
-                          </span>
-                          {detectedAddress && (
-                            <a
-                              href={buildMapUrl(detectedAddress, mapProvider)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-950 shrink-0"
-                            >
-                              <MapPin className="h-3 w-3 text-amber-600 shrink-0" />
-                              <span>{tr(lang, 'На карте', 'Pe hartă')}</span>
-                            </a>
-                          )}
+                        <div className="text-xs text-slate-600 break-words">
+                          {tr(lang, 'Заметка', 'Notă')}: {orderCommentText}
                         </div>
                       )}
                     </div>

@@ -1,7 +1,5 @@
 export type AppLanguage = 'ru' | 'ro';
 
-export type MapProvider = 'google' | 'yandex' | 'waze';
-
 export interface TariffSettings {
   firstHourRate: number; // 250 лей за 1-й час на 1 грузчика
   subsequentHourRate: number; // 200 лей/час далее (50 лей / 15 мин)
