@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
   ArrowUpRight,
   Calendar,
+  Check,
   Clock,
+  Copy,
+  ExternalLink,
   MapPin,
   MessageSquare,
   Pencil,
@@ -29,6 +32,13 @@ interface PreordersViewProps {
   onDeletePreorder: (id: string) => void;
   onSendToCalculator: (preorder: Preorder) => void;
   onNotify: (message: string) => void;
+}
+
+interface AlarmFallbackState {
+  preorder: Preorder;
+  intentUrl: string;
+  manualCopyText: string;
+  isAndroid: boolean;
 }
 
 function getTomorrowISO(): string {
@@ -58,6 +68,18 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
   const [alarmManuallyEdited, setAlarmManuallyEdited] = useState(false);
   const [address, setAddress] = useState('');
   const [comment, setComment] = useState('');
+  const [alarmFallback, setAlarmFallback] = useState<AlarmFallbackState | null>(
+    null
+  );
+  const [copiedFallback, setCopiedFallback] = useState(false);
+
+  const cleanupFallbackWatchRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cleanupFallbackWatchRef.current?.();
+    };
+  }, []);
 
   const sortedPreorders = useMemo(
     () =>
@@ -88,12 +110,81 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
     }
   };
 
+  const launchAlarmForPreorder = (saved: Preorder) => {
+    cleanupFallbackWatchRef.current?.();
+    setCopiedFallback(false);
+
+    const alarmRes = triggerDirectAlarm(saved, lang);
+    onNotify(alarmRes.message);
+
+    const nextFallback: AlarmFallbackState = {
+      preorder: saved,
+      intentUrl: alarmRes.intentUrl,
+      manualCopyText: alarmRes.manualCopyText,
+      isAndroid: alarmRes.isAndroid,
+    };
+
+    if (!alarmRes.attemptedIntent) {
+      setAlarmFallback(nextFallback);
+      return;
+    }
+
+    // If Android Clock opened cleanly, page blurs / becomes hidden within ~900ms.
+    // Otherwise the browser blocked the intent link — show the fallback buttons.
+    let leftPage = false;
+    const onSwitchAway = () => {
+      if (document.visibilityState === 'hidden' || !document.hasFocus()) {
+        leftPage = true;
+        cleanup();
+      }
+    };
+    const timer = window.setTimeout(() => {
+      cleanup();
+      if (!leftPage && document.visibilityState !== 'hidden') {
+        setAlarmFallback(nextFallback);
+      }
+    }, 900);
+
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onSwitchAway);
+      window.removeEventListener('pagehide', onSwitchAway);
+      window.removeEventListener('blur', onSwitchAway);
+      cleanupFallbackWatchRef.current = null;
+    };
+
+    document.addEventListener('visibilitychange', onSwitchAway);
+    window.addEventListener('pagehide', onSwitchAway);
+    window.addEventListener('blur', onSwitchAway);
+    cleanupFallbackWatchRef.current = cleanup;
+    setAlarmFallback(null);
+  };
+
+  const handleCopyFallbackText = async () => {
+    if (!alarmFallback) return;
+    try {
+      await navigator.clipboard.writeText(alarmFallback.manualCopyText);
+      setCopiedFallback(true);
+      onNotify(
+        tr(
+          lang,
+          `Скопировано: ${alarmFallback.manualCopyText}`,
+          `Copiat: ${alarmFallback.manualCopyText}`
+        )
+      );
+      window.setTimeout(() => setCopiedFallback(false), 2000);
+    } catch {
+      onNotify(alarmFallback.manualCopyText);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanAddr = address.trim();
     if (!cleanAddr || !orderDate || !orderTime || !alarmTime) return;
 
     const cleanComment = comment.trim();
+    // 1. Save preorder first
     const saved = onSavePreorder(
       {
         orderDate,
@@ -105,8 +196,8 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
       editingId ?? undefined
     );
 
-    const alarmRes = triggerDirectAlarm(saved, lang);
-    onNotify(alarmRes.message);
+    // 2. Immediately launch Android SET_ALARM intent (and watch for browser block)
+    launchAlarmForPreorder(saved);
     resetForm();
   };
 
@@ -313,6 +404,86 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
               </span>
             </button>
           </form>
+
+          {alarmFallback && (
+            <div
+              role="status"
+              className="mx-4 mb-4 rounded-xl border border-amber-400 bg-amber-50 p-3.5 space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-extrabold text-slate-900">
+                    {alarmFallback.isAndroid
+                      ? tr(
+                          lang,
+                          'Не открылся системный будильник?',
+                          'Nu s-a deschis alarma sistemului?'
+                        )
+                      : tr(
+                          lang,
+                          'Быстрая установка будильника',
+                          'Setare rapidă a alarmei'
+                        )}
+                  </div>
+                  <p className="text-xs text-slate-700 leading-snug">
+                    {alarmFallback.isAndroid
+                      ? tr(
+                          lang,
+                          'Предзаказ сохранён. Если браузер заблокировал автопереход, откройте будильник кнопкой ниже или скопируйте данные для ручной установки:',
+                          'Precomanda este salvată. Dacă browserul a blocat deschiderea automată, apăsați «Deschide alarma» sau copiați datele:'
+                        )
+                      : tr(
+                          lang,
+                          'Предзаказ сохранён. Автозапуск будильника работает на Android — на этом устройстве скопируйте время и адрес для быстрой установки вручную:',
+                          'Precomanda este salvată. Deschiderea automată funcționează pe Android — pe acest dispozitiv copiați ora și adresa:'
+                        )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAlarmFallback(null)}
+                  aria-label={tr(lang, 'Закрыть подсказку', 'Închide mesajul')}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-amber-200/60 hover:text-slate-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-slate-900 break-words">
+                {alarmFallback.manualCopyText}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={alarmFallback.intentUrl}
+                  className="inline-flex min-h-[40px] flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-2 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  <span>{tr(lang, 'Открыть будильник', 'Deschide alarma')}</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyFallbackText()}
+                  className="inline-flex min-h-[40px] flex-1 min-w-[160px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                >
+                  {copiedFallback ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                  )}
+                  <span>
+                    {copiedFallback
+                      ? tr(lang, 'Скопировано!', 'Copiat!')
+                      : tr(
+                          lang,
+                          'Скопировать время и адрес',
+                          'Copiază ora și adresa'
+                        )}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* List Card */}
@@ -411,6 +582,9 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                           type="button"
                           onClick={() => {
                             if (editingId === item.id) resetForm();
+                            if (alarmFallback?.preorder.id === item.id) {
+                              setAlarmFallback(null);
+                            }
                             onDeletePreorder(item.id);
                           }}
                           aria-label={tr(lang, 'Удалить', 'Șterge')}
@@ -424,10 +598,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70">
                       <button
                         type="button"
-                        onClick={() => {
-                          const res = triggerDirectAlarm(item, lang);
-                          onNotify(res.message);
-                        }}
+                        onClick={() => launchAlarmForPreorder(item)}
                         title={label}
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
                       >

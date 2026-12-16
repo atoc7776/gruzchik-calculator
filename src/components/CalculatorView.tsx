@@ -398,7 +398,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
                 {/* Toggle: individual crew durations */}
                 {state.hourlyLoadersCount >= 2 && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 sm:p-3 space-y-3 overflow-hidden">
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-xs sm:text-sm font-bold text-slate-900">
@@ -428,7 +428,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                     </div>
 
                     {state.hourlyIndividualEnabled && (
-                      <div className="space-y-2.5 pt-1 border-t border-slate-200/70">
+                      <div className="space-y-2.5 pt-1 border-t border-slate-200/70 min-w-0">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                           <span>
                             {tr(
@@ -461,7 +461,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                           </button>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-2 min-w-0">
                           {Array.from(
                             { length: state.hourlyLoadersCount },
                             (_, idx) => {
@@ -476,14 +476,14 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                               return (
                                 <div
                                   key={idx}
-                                  className={`rounded-xl border p-2.5 space-y-2 transition-colors ${
+                                  className={`rounded-xl border p-2.5 space-y-2 transition-colors min-w-0 overflow-hidden ${
                                     isMe
                                       ? 'border-amber-400 bg-white shadow-xs'
                                       : 'border-slate-200 bg-white/80'
                                   }`}
                                 >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
                                       <span className="text-xs font-extrabold text-slate-900">
                                         {tr(lang, 'Грузчик', 'Hamal')} №
                                         {idx + 1}
@@ -504,12 +504,12 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                           : tr(lang, 'Это я', 'Eu')}
                                       </button>
                                     </div>
-                                    <span className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
+                                    <span className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums shrink-0">
                                       {formatMoney(memberSum)} {cur}
                                     </span>
                                   </div>
 
-                                  <div className="grid grid-cols-2 gap-2">
+                                  <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 min-w-0">
                                     <StepperInput
                                       label={tr(lang, 'Часы', 'Ore')}
                                       value={slot.hours}
@@ -525,11 +525,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                       suffix={hourUnit}
                                       compact
                                     />
-                                    <div className="flex flex-col gap-1">
-                                      <span className="text-[11px] font-semibold text-slate-600">
+                                    <div className="flex flex-col gap-1.5 min-w-0 w-full">
+                                      <span className="text-xs font-semibold text-slate-600 truncate">
                                         {tr(lang, 'Минуты', 'Minute')}
                                       </span>
-                                      <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                      <div className="flex w-full min-w-0 items-center justify-between gap-0.5 rounded-xl border border-slate-200 bg-slate-50 p-1 overflow-hidden">
                                         <button
                                           type="button"
                                           onClick={() =>
@@ -542,11 +542,16 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                             slot.hours === 0 &&
                                             slot.minutes === 0
                                           }
-                                          className="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 border border-slate-200 font-bold disabled:opacity-35"
+                                          aria-label={tr(
+                                            lang,
+                                            'Уменьшить минуты',
+                                            'Scade minutele'
+                                          )}
+                                          className="h-9 w-8 sm:h-10 sm:w-10 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 border border-slate-200 font-bold disabled:opacity-35 hover:bg-slate-100"
                                         >
                                           −
                                         </button>
-                                        <div className="flex flex-1 items-center justify-center gap-0.5 px-1 min-w-[40px]">
+                                        <div className="flex flex-1 items-center justify-center gap-0.5 px-1 min-w-0">
                                           <NumericInput
                                             value={slot.minutes}
                                             onChange={(m) =>
@@ -559,9 +564,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                             min={0}
                                             max={59}
                                             placeholder="0"
-                                            className="w-9 bg-transparent text-center font-mono text-sm font-bold text-slate-900 tabular-nums focus:outline-none"
+                                            ariaLabel={tr(lang, 'Минуты', 'Minute')}
+                                            className="w-8 sm:w-10 min-w-0 bg-transparent text-center font-mono text-base sm:text-lg font-bold text-slate-900 tabular-nums focus:outline-none"
                                           />
-                                          <span className="text-[10px] font-semibold text-slate-500">
+                                          <span className="text-[11px] sm:text-xs font-semibold text-slate-500 whitespace-nowrap shrink-0">
                                             {minUnit}
                                           </span>
                                         </div>
@@ -573,7 +579,12 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                               slot.minutes + 5
                                             )
                                           }
-                                          className="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white font-bold"
+                                          aria-label={tr(
+                                            lang,
+                                            'Увеличить минуты',
+                                            'Adaugă minute'
+                                          )}
+                                          className="h-9 w-8 sm:h-10 sm:w-10 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white font-bold hover:bg-slate-800"
                                         >
                                           +
                                         </button>

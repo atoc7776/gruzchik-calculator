@@ -359,10 +359,10 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                             return (
                               <div
                                 key={idx}
-                                className="rounded-lg border border-slate-200 bg-white p-2 space-y-2"
+                                className="rounded-lg border border-slate-200 bg-white p-2 space-y-2 min-w-0 overflow-hidden"
                               >
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2 min-w-0">
                                     <span className="text-xs font-bold text-slate-800">
                                       {tr(lang, 'Грузчик', 'Hamal')} №{idx + 1}
                                     </span>
@@ -382,14 +382,14 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                                         : tr(lang, 'Это я', 'Eu')}
                                     </button>
                                   </div>
-                                  <span className="font-mono text-xs font-bold text-slate-900">
+                                  <span className="font-mono text-xs font-bold text-slate-900 shrink-0">
                                     {formatMoney(
                                       recalc.hourlyMemberTotals[idx] ?? 0
                                     )}{' '}
                                     {cur}
                                   </span>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 min-w-0">
                                   <StepperInput
                                     label={tr(lang, 'Часы', 'Ore')}
                                     value={slot.hours}

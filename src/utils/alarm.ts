@@ -16,6 +16,16 @@ export function formatPreorderAlarmLabel(preorder: {
   return addr || time || 'Заказ';
 }
 
+export function formatManualAlarmCopyText(
+  preorder: Pick<Preorder, 'orderTime' | 'alarmTime' | 'address'>
+): string {
+  const alarm = preorder.alarmTime.trim();
+  const order = preorder.orderTime.trim();
+  const addr = preorder.address.trim();
+  const details = [order, addr].filter(Boolean).join(' ');
+  return [alarm, details].filter(Boolean).join(' • ');
+}
+
 export function subtractTwoHours(timeHHMM: string): string {
   const match = timeHHMM.match(/^(\d{2}):(\d{2})$/);
   if (!match) return '07:00';
@@ -26,35 +36,42 @@ export function subtractTwoHours(timeHHMM: string): string {
   return `${h}:${m}`;
 }
 
-export function triggerDirectAlarm(
-  preorder: Pick<Preorder, 'orderTime' | 'alarmTime' | 'address'>,
-  lang: AppLanguage
-): { androidLaunched: boolean; message: string } {
+export function buildAndroidAlarmIntentUrl(
+  preorder: Pick<Preorder, 'orderTime' | 'alarmTime' | 'address'>
+): string {
   const match = preorder.alarmTime.match(/^(\d{2}):(\d{2})$/);
   const hour = match ? Math.min(23, Math.max(0, parseInt(match[1], 10))) : 7;
   const minute = match ? Math.min(59, Math.max(0, parseInt(match[2], 10))) : 0;
   const label = formatPreorderAlarmLabel(preorder);
 
-  try {
-    if (
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'default'
-    ) {
-      void Notification.requestPermission();
-    }
-  } catch {
-    // Ignore unsupported Notification APIs
-  }
+  return (
+    `intent:#Intent;` +
+    `action=android.intent.action.SET_ALARM;` +
+    `S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(label)};` +
+    `i.android.intent.extra.alarm.HOUR=${hour};` +
+    `i.android.intent.extra.alarm.MINUTES=${minute};` +
+    `B.android.intent.extra.alarm.SKIP_UI=false;` +
+    `end`
+  );
+}
 
-  if (isAndroidDevice()) {
-    const intentUrl =
-      `intent:#Intent;` +
-      `action=android.intent.action.SET_ALARM;` +
-      `S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(label)};` +
-      `i.android.intent.extra.alarm.HOUR=${hour};` +
-      `i.android.intent.extra.alarm.MINUTES=${minute};` +
-      `B.android.intent.extra.alarm.SKIP_UI=false;` +
-      `end`;
+export function triggerDirectAlarm(
+  preorder: Pick<Preorder, 'orderTime' | 'alarmTime' | 'address'>,
+  lang: AppLanguage
+): {
+  isAndroid: boolean;
+  attemptedIntent: boolean;
+  intentUrl: string;
+  manualCopyText: string;
+  message: string;
+} {
+  const intentUrl = buildAndroidAlarmIntentUrl(preorder);
+  const manualCopyText = formatManualAlarmCopyText(preorder);
+  const label = formatPreorderAlarmLabel(preorder);
+  const isAndroid = isAndroidDevice();
+
+  let attemptedIntent = false;
+  if (isAndroid) {
     try {
       const a = document.createElement('a');
       a.href = intentUrl;
@@ -62,57 +79,28 @@ export function triggerDirectAlarm(
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      attemptedIntent = true;
     } catch {
-      // Fallback gracefully to in-app alarm reminder
+      attemptedIntent = false;
     }
-
-    return {
-      androidLaunched: true,
-      message: tr(
-        lang,
-        `Будильник на ${preorder.alarmTime} («${label}») отправлен в приложение Часы`,
-        `Alarma la ${preorder.alarmTime} («${label}») a fost deschisă în Ceas`
-      ),
-    };
   }
 
   return {
-    androidLaunched: false,
-    message: tr(
-      lang,
-      `Предзаказ сохранён! Сигнал на ${preorder.alarmTime} («${label}») активен в приложении (системный будильник по кнопке доступен на Android)`,
-      `Precomanda salvată! Alarma la ${preorder.alarmTime} («${label}») este activă în aplicație (alarma de sistem funcționează pe Android)`
-    ),
+    isAndroid,
+    attemptedIntent,
+    intentUrl,
+    manualCopyText,
+    message: isAndroid
+      ? tr(
+          lang,
+          `Предзаказ сохранён · будильник ${preorder.alarmTime} («${label}»)`,
+          `Precomandă salvată · alarmă ${preorder.alarmTime} («${label}»)`
+        )
+      : tr(
+          lang,
+          `Предзаказ сохранён (${preorder.alarmTime} — ${label})`,
+          `Precomandă salvată (${preorder.alarmTime} — ${label})`
+        ),
   };
 }
 
-export function playAlarmChime(): void {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const notes = [880, 1174.66, 880, 1174.66];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      const start = ctx.currentTime + idx * 0.22;
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.22, start + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.19);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.2);
-    });
-    setTimeout(() => {
-      void ctx.close();
-    }, 1500);
-  } catch {
-    // Audio playback may be blocked prior to gesture
-  }
-}

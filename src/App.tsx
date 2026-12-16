@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   AlarmClock,
-  BellOff,
   Calculator,
   CalendarDays,
   CheckCircle2,
@@ -33,7 +32,6 @@ import {
   Preorder,
   TariffSettings,
 } from './types/calculator';
-import { formatPreorderAlarmLabel, playAlarmChime } from './utils/alarm';
 import {
   incrementNewEntriesSinceBackup,
   loadBackupSnoozeAt,
@@ -121,8 +119,6 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isSavingIncome, setIsSavingIncome] = useState(false);
   const [justSavedIncome, setJustSavedIncome] = useState(false);
-  const [activeAlarmPreorder, setActiveAlarmPreorder] =
-    useState<Preorder | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -141,7 +137,6 @@ export default function App() {
   latestLangRef.current = language;
   const saveCooldownRef = useRef<number>(0);
   const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const firedAlarmKeysRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((message: string, undoEntryId?: string) => {
     setToast({ message, undoEntryId });
@@ -186,58 +181,6 @@ export default function App() {
       }
     };
   }, []);
-
-  // In-app alarm monitor for saved preorders (audio chime + notification fallback)
-  useEffect(() => {
-    if (preorders.length === 0) return;
-
-    const checkAlarms = () => {
-      const now = new Date();
-      const todayISO = getTodayLocalISO();
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      const nowHHMM = `${hh}:${mm}`;
-
-      for (const item of preorders) {
-        if (item.orderDate === todayISO && item.alarmTime === nowHHMM) {
-          const alarmKey = `${item.id}|${item.orderDate}|${item.alarmTime}`;
-          if (firedAlarmKeysRef.current.has(alarmKey)) continue;
-          firedAlarmKeysRef.current.add(alarmKey);
-
-          setActiveAlarmPreorder(item);
-          playAlarmChime();
-
-          const curLang = latestLangRef.current;
-          const label = formatPreorderAlarmLabel(item);
-          try {
-            if (
-              typeof Notification !== 'undefined' &&
-              Notification.permission === 'granted'
-            ) {
-              new Notification(
-                tr(
-                  curLang,
-                  `Подъём на предзаказ (${item.alarmTime})`,
-                  `Alarmă precomandă (${item.alarmTime})`
-                ),
-                {
-                  body: label,
-                  icon: '/pwa-192x192.png',
-                }
-              );
-            }
-          } catch {
-            // Ignore notification errors in restricted contexts
-          }
-          break;
-        }
-      }
-    };
-
-    checkAlarms();
-    const intervalId = setInterval(checkAlarms, 15000);
-    return () => clearInterval(intervalId);
-  }, [preorders]);
 
   const runInitialCloudSync = useCallback(
     async (firebaseUser: User) => {
@@ -633,9 +576,6 @@ export default function App() {
 
   const handleDeletePreorder = (id: string) => {
     setPreorders((prev) => prev.filter((item) => item.id !== id));
-    if (activeAlarmPreorder?.id === id) {
-      setActiveAlarmPreorder(null);
-    }
     if (user) {
       setSyncStatus('syncing');
       pushPreorderDelete(user.uid, id)
@@ -978,59 +918,6 @@ export default function App() {
           {/* Diagonal black-and-yellow hazard stripe */}
           <div className="h-1 w-full hazard-stripe" aria-hidden="true" />
         </header>
-
-        {/* Active In-App Preorder Alarm Banner */}
-        {activeAlarmPreorder && (
-          <div
-            role="alert"
-            className="bg-[#FACC15] text-slate-950 border-b-2 border-slate-900 px-3 py-2.5 sm:px-6"
-          >
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-[#FACC15] animate-pulse">
-                  <AlarmClock className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-xs font-extrabold uppercase tracking-wide">
-                    {tr(
-                      language,
-                      `Сигнал предзаказа · ${activeAlarmPreorder.alarmTime}`,
-                      `Alarmă precomandă · ${activeAlarmPreorder.alarmTime}`
-                    )}
-                  </div>
-                  <div className="text-sm font-bold truncate">
-                    {formatPreorderAlarmLabel(activeAlarmPreorder)}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSendPreorderToCalculator(activeAlarmPreorder);
-                    setActiveAlarmPreorder(null);
-                  }}
-                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
-                >
-                  {tr(language, 'В калькулятор', 'În calculator')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveAlarmPreorder(null)}
-                  aria-label={tr(
-                    language,
-                    'Отключить сигнал',
-                    'Oprește alarma'
-                  )}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-900/30 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-900 hover:bg-white"
-                >
-                  <BellOff className="h-3.5 w-3.5" />
-                  <span>{tr(language, 'Ок', 'OK')}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Main Content */}
         <main className="flex-1">
