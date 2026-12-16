@@ -45,13 +45,13 @@ export function buildAndroidAlarmIntentUrl(
   const label = formatPreorderAlarmLabel(preorder);
 
   return (
-    `intent:#Intent;` +
+    `intent://#Intent;` +
     `action=android.intent.action.SET_ALARM;` +
     `S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(label)};` +
     `i.android.intent.extra.alarm.HOUR=${hour};` +
     `i.android.intent.extra.alarm.MINUTES=${minute};` +
     `B.android.intent.extra.alarm.SKIP_UI=false;` +
-    `end`
+    `end;`
   );
 }
 
@@ -62,6 +62,7 @@ export function triggerDirectAlarm(
   isAndroid: boolean;
   attemptedIntent: boolean;
   intentUrl: string;
+  label: string;
   manualCopyText: string;
   message: string;
 } {
@@ -75,6 +76,8 @@ export function triggerDirectAlarm(
     try {
       const a = document.createElement('a');
       a.href = intentUrl;
+      a.target = '_top';
+      a.rel = 'noopener noreferrer';
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
@@ -89,6 +92,7 @@ export function triggerDirectAlarm(
     isAndroid,
     attemptedIntent,
     intentUrl,
+    label,
     manualCopyText,
     message: isAndroid
       ? tr(

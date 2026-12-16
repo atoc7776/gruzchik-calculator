@@ -37,6 +37,7 @@ interface PreordersViewProps {
 interface AlarmFallbackState {
   preorder: Preorder;
   intentUrl: string;
+  label: string;
   manualCopyText: string;
   isAndroid: boolean;
 }
@@ -71,15 +72,27 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
   const [alarmFallback, setAlarmFallback] = useState<AlarmFallbackState | null>(
     null
   );
-  const [copiedFallback, setCopiedFallback] = useState(false);
+  const [copiedFallback, setCopiedFallback] = useState<'full' | 'label' | null>(
+    null
+  );
 
   const cleanupFallbackWatchRef = useRef<(() => void) | null>(null);
+  const fallbackCardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
       cleanupFallbackWatchRef.current?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (alarmFallback) {
+      fallbackCardRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    }
+  }, [alarmFallback]);
 
   const sortedPreorders = useMemo(
     () =>
@@ -112,7 +125,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
 
   const launchAlarmForPreorder = (saved: Preorder) => {
     cleanupFallbackWatchRef.current?.();
-    setCopiedFallback(false);
+    setCopiedFallback(null);
 
     const alarmRes = triggerDirectAlarm(saved, lang);
     onNotify(alarmRes.message);
@@ -120,6 +133,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
     const nextFallback: AlarmFallbackState = {
       preorder: saved,
       intentUrl: alarmRes.intentUrl,
+      label: alarmRes.label,
       manualCopyText: alarmRes.manualCopyText,
       isAndroid: alarmRes.isAndroid,
     };
@@ -129,8 +143,9 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
       return;
     }
 
-    // If Android Clock opened cleanly, page blurs / becomes hidden within ~900ms.
-    // Otherwise the browser blocked the intent link — show the fallback buttons.
+    // If Android Clock opened cleanly, page blurs / becomes hidden within ~700ms.
+    // Chrome blocks non-BROWSABLE system Clock intents on most Android devices,
+    // so show the quick copy + retry card whenever the page stays active.
     let leftPage = false;
     const onSwitchAway = () => {
       if (document.visibilityState === 'hidden' || !document.hasFocus()) {
@@ -143,7 +158,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
       if (!leftPage && document.visibilityState !== 'hidden') {
         setAlarmFallback(nextFallback);
       }
-    }, 900);
+    }, 700);
 
     const cleanup = () => {
       window.clearTimeout(timer);
@@ -160,21 +175,19 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
     setAlarmFallback(null);
   };
 
-  const handleCopyFallbackText = async () => {
+  const handleCopyFallbackText = async (kind: 'full' | 'label') => {
     if (!alarmFallback) return;
+    const text =
+      kind === 'label' ? alarmFallback.label : alarmFallback.manualCopyText;
     try {
-      await navigator.clipboard.writeText(alarmFallback.manualCopyText);
-      setCopiedFallback(true);
+      await navigator.clipboard.writeText(text);
+      setCopiedFallback(kind);
       onNotify(
-        tr(
-          lang,
-          `Скопировано: ${alarmFallback.manualCopyText}`,
-          `Copiat: ${alarmFallback.manualCopyText}`
-        )
+        tr(lang, `Скопировано: ${text}`, `Copiat: ${text}`)
       );
-      window.setTimeout(() => setCopiedFallback(false), 2000);
+      window.setTimeout(() => setCopiedFallback(null), 2000);
     } catch {
-      onNotify(alarmFallback.manualCopyText);
+      onNotify(text);
     }
   };
 
@@ -407,6 +420,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
 
           {alarmFallback && (
             <div
+              ref={fallbackCardRef}
               role="status"
               className="mx-4 mb-4 rounded-xl border border-amber-400 bg-amber-50 p-3.5 space-y-2.5"
             >
@@ -416,8 +430,8 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                     {alarmFallback.isAndroid
                       ? tr(
                           lang,
-                          'Не открылся системный будильник?',
-                          'Nu s-a deschis alarma sistemului?'
+                          'Браузер заблокировал переход в «Часы»',
+                          'Browserul a blocat deschiderea aplicației «Ceas»'
                         )
                       : tr(
                           lang,
@@ -429,13 +443,13 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                     {alarmFallback.isAndroid
                       ? tr(
                           lang,
-                          'Предзаказ сохранён. Если браузер заблокировал автопереход, откройте будильник кнопкой ниже или скопируйте данные для ручной установки:',
-                          'Precomanda este salvată. Dacă browserul a blocat deschiderea automată, apăsați «Deschide alarma» sau copiați datele:'
+                          'Предзаказ сохранён. Android запрещает браузерам и веб-приложениям напрямую запускать системные «Часы» (если не установлено стороннее приложение будильника). Скопируйте время и подпись и поставьте будильник в «Часах» за 2 секунды:',
+                          'Precomanda este salvată. Android restricționează lansarea directă a aplicației «Ceas» din browser/PWA. Copiați ora și eticheta și setați alarma în «Ceas»:'
                         )
                       : tr(
                           lang,
-                          'Предзаказ сохранён. Автозапуск будильника работает на Android — на этом устройстве скопируйте время и адрес для быстрой установки вручную:',
-                          'Precomanda este salvată. Deschiderea automată funcționează pe Android — pe acest dispozitiv copiați ora și adresa:'
+                          'Предзаказ сохранён. Автозапуск будильника работает не на всех устройствах — скопируйте время и адрес для быстрой установки вручную:',
+                          'Precomanda este salvată. Copiați ora și adresa pentru a seta alarma rapid manual:'
                         )}
                   </p>
                 </div>
@@ -449,30 +463,28 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                 </button>
               </div>
 
-              <div className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-slate-900 break-words">
-                {alarmFallback.manualCopyText}
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2">
+                <span className="font-mono text-base font-extrabold text-slate-900 shrink-0">
+                  {alarmFallback.preorder.alarmTime}
+                </span>
+                <span className="text-xs font-semibold text-slate-700 text-right break-words min-w-0">
+                  {alarmFallback.label}
+                </span>
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <a
-                  href={alarmFallback.intentUrl}
-                  className="inline-flex min-h-[40px] flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-2 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                  <span>{tr(lang, 'Открыть будильник', 'Deschide alarma')}</span>
-                </a>
                 <button
                   type="button"
-                  onClick={() => void handleCopyFallbackText()}
-                  className="inline-flex min-h-[40px] flex-1 min-w-[160px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                  onClick={() => void handleCopyFallbackText('full')}
+                  className="inline-flex min-h-[40px] flex-1 min-w-[160px] items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-2 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
                 >
-                  {copiedFallback ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  {copiedFallback === 'full' ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                   ) : (
-                    <Copy className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                    <Copy className="h-3.5 w-3.5 shrink-0" />
                   )}
                   <span>
-                    {copiedFallback
+                    {copiedFallback === 'full'
                       ? tr(lang, 'Скопировано!', 'Copiat!')
                       : tr(
                           lang,
@@ -481,6 +493,39 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                         )}
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyFallbackText('label')}
+                  className="inline-flex min-h-[40px] flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                >
+                  {copiedFallback === 'label' ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                  )}
+                  <span>
+                    {copiedFallback === 'label'
+                      ? tr(lang, 'Метка скопирована!', 'Etichetă copiată!')
+                      : tr(
+                          lang,
+                          'Копировать метку',
+                          'Copiază eticheta'
+                        )}
+                  </span>
+                </button>
+
+                {alarmFallback.isAndroid && (
+                  <a
+                    href={alarmFallback.intentUrl}
+                    target="_top"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-white"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                    <span>{tr(lang, 'Открыть будильник', 'Deschide alarma')}</span>
+                  </a>
+                )}
               </div>
             </div>
           )}
