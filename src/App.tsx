@@ -29,6 +29,7 @@ import {
   AppLanguage,
   CalculatorState,
   IncomeEntry,
+  MapProvider,
   Preorder,
   TariffSettings,
 } from './types/calculator';
@@ -70,10 +71,12 @@ import { getCurrency, tr } from './utils/i18n';
 import {
   loadIncomeEntries,
   loadLanguage,
+  loadMapProvider,
   loadPreorders,
   loadTariffs,
   saveIncomeEntries,
   saveLanguage,
+  saveMapProvider,
   savePreorders,
   saveTariffs,
 } from './utils/storage';
@@ -89,6 +92,9 @@ export default function App() {
   const [language, setLanguage] = useState<AppLanguage>(() => loadLanguage());
   const [activeTab, setActiveTab] = useState<ActiveTab>('calculator');
   const [tariffs, setTariffs] = useState<TariffSettings>(() => loadTariffs());
+  const [mapProvider, setMapProvider] = useState<MapProvider>(() =>
+    loadMapProvider()
+  );
   const [calcState, setCalcState] = useState<CalculatorState>(() =>
     createInitialCalculatorState(loadTariffs())
   );
@@ -154,6 +160,10 @@ export default function App() {
   useEffect(() => {
     saveTariffs(tariffs);
   }, [tariffs]);
+
+  useEffect(() => {
+    saveMapProvider(mapProvider);
+  }, [mapProvider]);
 
   useEffect(() => {
     saveIncomeEntries(incomeEntries);
@@ -393,15 +403,25 @@ export default function App() {
     }));
   };
 
-  const handleSaveTariffs = (next: TariffSettings) => {
+  const handleSaveTariffs = (
+    next: TariffSettings,
+    nextMapProvider: MapProvider
+  ) => {
     setTariffs(next);
+    setMapProvider(nextMapProvider);
     if (user) {
       setSyncStatus('syncing');
       pushTariffs(user.uid, next)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
-    showToast(tr(language, 'Тарифы обновлены', 'Tarifele au fost actualizate'));
+    showToast(
+      tr(
+        language,
+        'Настройки сохранены',
+        'Setările au fost salvate'
+      )
+    );
   };
 
   const handleOpenEstimate = async () => {
@@ -939,6 +959,7 @@ export default function App() {
             <PreordersView
               lang={language}
               preorders={preorders}
+              mapProvider={mapProvider}
               onSavePreorder={handleSavePreorder}
               onDeletePreorder={handleDeletePreorder}
               onSendToCalculator={handleSendPreorderToCalculator}
@@ -950,6 +971,7 @@ export default function App() {
               entries={incomeEntries}
               preorders={preorders}
               tariffs={tariffs}
+              mapProvider={mapProvider}
               user={user}
               authReady={authReady}
               authError={authError}
@@ -1072,6 +1094,7 @@ export default function App() {
           lang={language}
           isOpen={isSettingsOpen}
           tariffs={tariffs}
+          mapProvider={mapProvider}
           onClose={() => setIsSettingsOpen(false)}
           onSave={handleSaveTariffs}
         />

@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { AppLanguage, Preorder } from '../types/calculator';
+import { AppLanguage, MapProvider, Preorder } from '../types/calculator';
 import {
   formatPreorderAlarmLabel,
   subtractTwoHours,
@@ -20,10 +20,12 @@ import {
 } from '../utils/alarm';
 import { formatDateRU, getTodayLocalISO } from '../utils/calculations';
 import { tr } from '../utils/i18n';
+import { buildMapUrl } from '../utils/maps';
 
 interface PreordersViewProps {
   lang: AppLanguage;
   preorders: Preorder[];
+  mapProvider: MapProvider;
   onSavePreorder: (
     draft: Omit<Preorder, 'id' | 'createdAt'>,
     editingId?: string
@@ -51,6 +53,7 @@ function getTomorrowISO(): string {
 export const PreordersView: React.FC<PreordersViewProps> = ({
   lang,
   preorders,
+  mapProvider,
   onSavePreorder,
   onDeletePreorder,
   onSendToCalculator,
@@ -559,8 +562,19 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-sm font-bold text-slate-900 break-words">
-                          {item.address}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-sm font-bold text-slate-900 break-words">
+                            {item.address}
+                          </span>
+                          <a
+                            href={buildMapUrl(item.address, mapProvider)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-950 shrink-0"
+                          >
+                            <MapPin className="h-3 w-3 text-amber-600 shrink-0" />
+                            <span>{tr(lang, 'На карте', 'Pe hartă')}</span>
+                          </a>
                         </div>
                         {item.comment && (
                           <div className="text-xs text-slate-600 break-words">

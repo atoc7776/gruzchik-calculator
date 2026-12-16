@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { RotateCcw, X } from 'lucide-react';
-import { AppLanguage, TariffSettings } from '../types/calculator';
+import { MapPin, RotateCcw, X } from 'lucide-react';
+import { AppLanguage, MapProvider, TariffSettings } from '../types/calculator';
 import { DEFAULT_TARIFFS } from '../utils/calculations';
 import { tr } from '../utils/i18n';
 import { NumericInput } from './NumericInput';
@@ -9,24 +9,28 @@ interface TariffSettingsModalProps {
   lang: AppLanguage;
   isOpen: boolean;
   tariffs: TariffSettings;
+  mapProvider: MapProvider;
   onClose: () => void;
-  onSave: (next: TariffSettings) => void;
+  onSave: (next: TariffSettings, nextMapProvider: MapProvider) => void;
 }
 
 export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
   lang,
   isOpen,
   tariffs,
+  mapProvider,
   onClose,
   onSave,
 }) => {
   const [draft, setDraft] = useState<TariffSettings>(tariffs);
+  const [draftMap, setDraftMap] = useState<MapProvider>(mapProvider);
 
   useEffect(() => {
     if (isOpen) {
       setDraft(tariffs);
+      setDraftMap(mapProvider);
     }
-  }, [isOpen, tariffs]);
+  }, [isOpen, tariffs, mapProvider]);
 
   if (!isOpen) return null;
 
@@ -39,11 +43,12 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
 
   const handleReset = () => {
     setDraft(DEFAULT_TARIFFS);
+    setDraftMap('google');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(draft);
+    onSave(draft, draftMap);
     onClose();
   };
 
@@ -56,13 +61,13 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              {tr(lang, 'Настройки тарифов', 'Setări')}
+              {tr(lang, 'Настройки', 'Setări')}
             </h2>
             <p className="text-xs text-slate-500">
               {tr(
                 lang,
-                'Базовые расценки в молдавских леях (MDL)',
-                'Tarife de bază în lei moldovenești (MDL)'
+                'Карты по умолчанию и базовые расценки (MDL)',
+                'Hărți implicite și tarife de bază (MDL)'
               )}
             </p>
           </div>
@@ -80,6 +85,56 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto px-5 py-4 space-y-4"
         >
+          {/* Default Map Provider Selector */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+              <MapPin className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+              <span>
+                {tr(lang, 'Карты по умолчанию', 'Hărți implicite')}
+              </span>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={tr(lang, 'Карты по умолчанию', 'Hărți implicite')}
+              className="grid grid-cols-3 gap-1.5"
+            >
+              {(
+                [
+                  {
+                    id: 'google' as const,
+                    label: tr(lang, 'Google Карты', 'Google Maps'),
+                  },
+                  {
+                    id: 'yandex' as const,
+                    label: tr(lang, 'Яндекс Карты', 'Yandex Maps'),
+                  },
+                  {
+                    id: 'waze' as const,
+                    label: 'Waze',
+                  },
+                ]
+              ).map((opt) => {
+                const active = draftMap === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setDraftMap(opt.id)}
+                    className={`min-h-[40px] rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${
+                      active
+                        ? 'bg-[#0F172A] text-[#FACC15] shadow-xs'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-700">
@@ -266,7 +321,7 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
               type="submit"
               className="min-h-[44px] flex-1 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
             >
-              {tr(lang, 'Сохранить тарифы', 'Salvează tarifele')}
+              {tr(lang, 'Сохранить настройки', 'Salvează setările')}
             </button>
           </div>
         </form>
