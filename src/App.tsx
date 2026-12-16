@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
-  AlarmClock,
   Calculator,
   CalendarDays,
   CheckCircle2,
+  Clock,
   Cloud,
   CloudOff,
   Settings,
@@ -792,7 +792,7 @@ export default function App() {
                     : 'border-transparent text-slate-300 hover:text-white'
                 }`}
               >
-                <AlarmClock className="h-4 w-4" />
+                <Clock className="h-4 w-4" />
                 <span>{tr(language, 'Предзаказы', 'Precomenzi')}</span>
                 {upcomingPreordersCount > 0 && (
                   <span className="rounded-md bg-[#FACC15] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950">
@@ -1007,7 +1007,7 @@ export default function App() {
               }`}
             >
               <div className="relative">
-                <AlarmClock
+                <Clock
                   className={`h-5 w-5 ${
                     activeTab === 'preorders'
                       ? 'text-amber-600'

@@ -480,9 +480,7 @@ export function parseBackupText(
         item &&
         typeof item === 'object' &&
         typeof (item as Preorder).orderDate === 'string' &&
-        typeof (item as Preorder).orderTime === 'string' &&
-        typeof (item as Preorder).alarmTime === 'string' &&
-        typeof (item as Preorder).address === 'string'
+        typeof (item as Preorder).orderTime === 'string'
       ) {
         const rec = item as Preorder;
         valid.push({
@@ -492,8 +490,10 @@ export function parseBackupText(
               : `pre-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           orderDate: rec.orderDate,
           orderTime: rec.orderTime,
-          alarmTime: rec.alarmTime,
-          address: rec.address,
+          ...(typeof rec.alarmTime === 'string' && rec.alarmTime
+            ? { alarmTime: rec.alarmTime }
+            : {}),
+          address: typeof rec.address === 'string' ? rec.address : '',
           ...(typeof rec.comment === 'string' && rec.comment
             ? { comment: rec.comment }
             : {}),

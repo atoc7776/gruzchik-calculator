@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock,
   ArrowUpRight,
   Calendar,
   Check,
@@ -13,11 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppLanguage, Preorder } from '../types/calculator';
-import {
-  formatPreorderAlarmLabel,
-  subtractTwoHours,
-  triggerDirectAlarm,
-} from '../utils/alarm';
+import { copyTextToClipboard, formatPreorderLabel } from '../utils/alarm';
 import { formatDateRU, getTodayLocalISO } from '../utils/calculations';
 import { tr } from '../utils/i18n';
 
@@ -33,10 +28,10 @@ interface PreordersViewProps {
   onNotify: (message: string) => void;
 }
 
-interface AlarmFallbackState {
-  preorder: Preorder;
+interface SavedPreorderNotice {
+  id: string;
   label: string;
-  isAndroid: boolean;
+  autoCopied: boolean;
 }
 
 function getTomorrowISO(): string {
@@ -62,32 +57,34 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [orderDate, setOrderDate] = useState(tomorrowISO);
   const [orderTime, setOrderTime] = useState('09:00');
-  const [alarmTime, setAlarmTime] = useState('07:00');
-  const [alarmManuallyEdited, setAlarmManuallyEdited] = useState(false);
   const [address, setAddress] = useState('');
   const [comment, setComment] = useState('');
-  const [alarmFallback, setAlarmFallback] = useState<AlarmFallbackState | null>(
+
+  const [savedNotice, setSavedNotice] = useState<SavedPreorderNotice | null>(
     null
   );
-  const [copiedLabel, setCopiedLabel] = useState(false);
+  const [copiedSavedBtn, setCopiedSavedBtn] = useState(false);
+  const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
 
-  const cleanupFallbackWatchRef = useRef<(() => void) | null>(null);
-  const fallbackCardRef = useRef<HTMLDivElement | null>(null);
+  const noticeCardRef = useRef<HTMLDivElement | null>(null);
+  const savedCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cardCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
-      cleanupFallbackWatchRef.current?.();
+      if (savedCopyTimerRef.current) clearTimeout(savedCopyTimerRef.current);
+      if (cardCopyTimerRef.current) clearTimeout(cardCopyTimerRef.current);
     };
   }, []);
 
   useEffect(() => {
-    if (alarmFallback) {
-      fallbackCardRef.current?.scrollIntoView({
+    if (savedNotice) {
+      noticeCardRef.current?.scrollIntoView({
         behavior: 'smooth',
         block: 'nearest',
       });
     }
-  }, [alarmFallback]);
+  }, [savedNotice]);
 
   const sortedPreorders = useMemo(
     () =>
@@ -105,116 +102,84 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
     setEditingId(null);
     setOrderDate(tomorrowISO);
     setOrderTime('09:00');
-    setAlarmTime('07:00');
-    setAlarmManuallyEdited(false);
     setAddress('');
     setComment('');
   };
 
-  const handleOrderTimeChange = (nextTime: string) => {
-    setOrderTime(nextTime);
-    if (!alarmManuallyEdited && !editingId) {
-      setAlarmTime(subtractTwoHours(nextTime));
-    }
-  };
-
-  const launchAlarmForPreorder = (saved: Preorder) => {
-    cleanupFallbackWatchRef.current?.();
-    setCopiedLabel(false);
-
-    const alarmRes = triggerDirectAlarm(saved, lang);
-    onNotify(alarmRes.message);
-
-    const nextFallback: AlarmFallbackState = {
-      preorder: saved,
-      label: alarmRes.label,
-      isAndroid: alarmRes.isAndroid,
-    };
-
-    if (!alarmRes.attemptedIntent) {
-      setAlarmFallback(nextFallback);
-      return;
-    }
-
-    // If Android Clock opened cleanly, page blurs / becomes hidden within ~700ms.
-    // Chrome blocks non-BROWSABLE system Clock intents on most Android devices,
-    // so show the quick manual helper whenever the page stays active.
-    let leftPage = false;
-    const onSwitchAway = () => {
-      if (document.visibilityState === 'hidden' || !document.hasFocus()) {
-        leftPage = true;
-        cleanup();
-      }
-    };
-    const timer = window.setTimeout(() => {
-      cleanup();
-      if (!leftPage && document.visibilityState !== 'hidden') {
-        setAlarmFallback(nextFallback);
-      }
-    }, 700);
-
-    const cleanup = () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onSwitchAway);
-      window.removeEventListener('pagehide', onSwitchAway);
-      window.removeEventListener('blur', onSwitchAway);
-      cleanupFallbackWatchRef.current = null;
-    };
-
-    document.addEventListener('visibilitychange', onSwitchAway);
-    window.addEventListener('pagehide', onSwitchAway);
-    window.addEventListener('blur', onSwitchAway);
-    cleanupFallbackWatchRef.current = cleanup;
-    setAlarmFallback(null);
-  };
-
-  const handleCopyFallbackLabel = async () => {
-    if (!alarmFallback) return;
-    const text = alarmFallback.label;
-    const confirmMsg = tr(
-      lang,
-      `Скопировано — вставьте в название будильника на ${alarmFallback.preorder.alarmTime}`,
-      `Copiat — inserați în numele alarmei pentru ${alarmFallback.preorder.alarmTime}`
-    );
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedLabel(true);
-      onNotify(confirmMsg);
-      window.setTimeout(() => setCopiedLabel(false), 2500);
-    } catch {
-      onNotify(`${text} (${alarmFallback.preorder.alarmTime})`);
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanAddr = address.trim();
-    if (!cleanAddr || !orderDate || !orderTime || !alarmTime) return;
+    if (!orderDate || !orderTime) return;
 
+    const cleanAddr = address.trim();
     const cleanComment = comment.trim();
-    // 1. Save preorder first
+
     const saved = onSavePreorder(
       {
         orderDate,
         orderTime,
-        alarmTime,
         address: cleanAddr,
         ...(cleanComment ? { comment: cleanComment } : {}),
       },
       editingId ?? undefined
     );
 
-    // 2. Immediately launch Android SET_ALARM intent (and watch for browser block)
-    launchAlarmForPreorder(saved);
+    const label = formatPreorderLabel(saved);
+    const autoCopied = await copyTextToClipboard(label);
+
+    setCopiedSavedBtn(false);
+    setSavedNotice({
+      id: saved.id,
+      label,
+      autoCopied,
+    });
+
+    onNotify(
+      autoCopied
+        ? tr(
+            lang,
+            'Предзаказ сохранён, метка скопирована',
+            'Precomanda salvată, eticheta copiată'
+          )
+        : tr(lang, 'Предзаказ сохранён', 'Precomanda a fost salvată')
+    );
+
     resetForm();
+  };
+
+  const handleCopySavedLabel = async () => {
+    if (!savedNotice) return;
+    const ok = await copyTextToClipboard(savedNotice.label);
+    if (ok) {
+      setCopiedSavedBtn(true);
+      if (savedCopyTimerRef.current) clearTimeout(savedCopyTimerRef.current);
+      savedCopyTimerRef.current = setTimeout(() => {
+        setCopiedSavedBtn(false);
+      }, 2000);
+      onNotify(tr(lang, 'Скопировано', 'Copiat'));
+    } else {
+      onNotify(savedNotice.label);
+    }
+  };
+
+  const handleCopyCardLabel = async (item: Preorder) => {
+    const label = formatPreorderLabel(item);
+    const ok = await copyTextToClipboard(label);
+    if (ok) {
+      setCopiedCardId(item.id);
+      if (cardCopyTimerRef.current) clearTimeout(cardCopyTimerRef.current);
+      cardCopyTimerRef.current = setTimeout(() => {
+        setCopiedCardId(null);
+      }, 2000);
+      onNotify(tr(lang, 'Скопировано', 'Copiat'));
+    } else {
+      onNotify(label);
+    }
   };
 
   const handleStartEdit = (item: Preorder) => {
     setEditingId(item.id);
     setOrderDate(item.orderDate);
     setOrderTime(item.orderTime);
-    setAlarmTime(item.alarmTime);
-    setAlarmManuallyEdited(true);
     setAddress(item.address);
     setComment(item.comment ?? '');
     if (typeof window !== 'undefined') {
@@ -233,7 +198,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
           <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-[#0F172A] px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FACC15] text-slate-950">
-                <AlarmClock className="h-5 w-5" />
+                <Clock className="h-5 w-5" />
               </span>
               <div>
                 <h2 className="text-base font-extrabold leading-tight">
@@ -244,8 +209,8 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                 <p className="text-[11px] text-slate-300">
                   {tr(
                     lang,
-                    'Сохранение и запуск будильника в 1 нажатие',
-                    'Salvare și setare alarmă dintr-o atingere'
+                    'Запись заказа и готовая метка для часов',
+                    'Înregistrare comandă și etichetă pentru ceas'
                   )}
                 </p>
               </div>
@@ -254,7 +219,11 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
               <button
                 type="button"
                 onClick={resetForm}
-                aria-label={tr(lang, 'Отменить редактирование', 'Anulează editarea')}
+                aria-label={tr(
+                  lang,
+                  'Отменить редактирование',
+                  'Anulează editarea'
+                )}
                 className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-slate-200 hover:bg-white/20"
               >
                 <X className="h-4 w-4" />
@@ -262,7 +231,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="p-4 space-y-3.5">
+          <form onSubmit={(e) => void handleSubmit(e)} className="p-4 space-y-3.5">
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
@@ -287,7 +256,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                   type="time"
                   required
                   value={orderTime}
-                  onChange={(e) => handleOrderTimeChange(e.target.value)}
+                  onChange={(e) => setOrderTime(e.target.value)}
                   className={`${inputClass} font-mono font-bold`}
                 />
               </label>
@@ -325,7 +294,6 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
               </span>
               <input
                 type="text"
-                required
                 maxLength={300}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
@@ -357,128 +325,69 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
               />
             </label>
 
-            <div className="rounded-xl border border-amber-300 bg-orange-50/75 p-3 space-y-1.5">
-              <label className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
-                    <AlarmClock className="h-4 w-4 text-amber-700" />
-                    <span>
-                      {tr(
-                        lang,
-                        'Время сигнала / подъёма',
-                        'Ora alarmei / trezire'
-                      )}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-600">
-                    {tr(
-                      lang,
-                      `Подпись: ${orderTime || '--:--'} — ${address.trim() || '...'}`,
-                      `Etichetă: ${orderTime || '--:--'} — ${address.trim() || '...'}`
-                    )}
-                  </div>
-                </div>
-                <input
-                  type="time"
-                  required
-                  value={alarmTime}
-                  onChange={(e) => {
-                    setAlarmTime(e.target.value);
-                    setAlarmManuallyEdited(true);
-                  }}
-                  className="h-11 w-28 rounded-xl border border-amber-300 bg-white px-2.5 font-mono text-base font-extrabold text-slate-900 focus:border-slate-900 focus:outline-none shrink-0"
-                />
-              </label>
-            </div>
-
             <button
               type="submit"
-              disabled={!address.trim()}
+              disabled={!orderDate || !orderTime}
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-4 py-3 text-sm font-extrabold text-[#FACC15] transition-transform duration-100 active:scale-[0.98] hover:bg-slate-800 disabled:opacity-40"
             >
-              <AlarmClock className="h-4 w-4 shrink-0" />
+              <Check className="h-4 w-4 shrink-0" />
               <span>
                 {editingId
-                  ? tr(
-                      lang,
-                      'Сохранить и обновить будильник',
-                      'Salvează și actualizează alarma'
-                    )
-                  : tr(
-                      lang,
-                      'Сохранить и поставить будильник',
-                      'Salvează și setează alarma'
-                    )}
+                  ? tr(lang, 'Сохранить изменения', 'Salvează modificările')
+                  : tr(lang, 'Сохранить предзаказ', 'Salvează precomanda')}
               </span>
             </button>
           </form>
 
-          {alarmFallback && (
+          {savedNotice && (
             <div
-              ref={fallbackCardRef}
+              ref={noticeCardRef}
               role="status"
               className="mx-4 mb-4 rounded-xl border border-amber-400 bg-amber-50 p-3.5 space-y-2.5"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-xs font-extrabold text-slate-900">
-                    {tr(
-                      lang,
-                      'Быстрая установка будильника',
-                      'Setare rapidă a alarmei'
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-700 leading-snug">
-                    {alarmFallback.isAndroid
-                      ? tr(
-                          lang,
-                          'Предзаказ сохранён. Браузер не может напрямую запустить системные «Часы» — поставьте будильник в приложении «Часы» вручную на указанное время и вставьте метку:',
-                          'Precomanda este salvată. Browserul nu poate deschide direct aplicația «Ceas» — setați alarma manual în aplicația «Ceas» la ora indicată și inserați eticheta:'
-                        )
-                      : tr(
-                          lang,
-                          'Предзаказ сохранён. Поставьте будильник в приложении «Часы» вручную на указанное время и вставьте метку заказа:',
-                          'Precomanda este salvată. Setați alarma manual în aplicația «Ceas» la ora indicată și inserați eticheta comenzii:'
-                        )}
-                  </p>
-                </div>
+                <p className="text-xs text-slate-800 leading-snug font-medium">
+                  {tr(
+                    lang,
+                    'Предзаказ сохранён. Браузер не может напрямую открыть или запустить системные «Часы» — поставьте будильник вручную в приложении «Часы» на нужное время и вставьте метку.',
+                    'Precomanda a fost salvată. Browserul nu poate deschide sau porni direct aplicația «Ceas» — setați alarma manual în aplicația «Ceas» la ora dorită și inserați eticheta.'
+                  )}
+                </p>
                 <button
                   type="button"
-                  onClick={() => setAlarmFallback(null)}
-                  aria-label={tr(lang, 'Закрыть подсказку', 'Închide mesajul')}
+                  onClick={() => setSavedNotice(null)}
+                  aria-label={tr(lang, 'Закрыть уведомление', 'Închide mesajul')}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-amber-200/60 hover:text-slate-900"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-2.5 rounded-lg border border-amber-200 bg-white px-3 py-2">
-                <span className="inline-flex items-center gap-1 rounded-md bg-[#0F172A] px-2 py-1 font-mono text-sm font-extrabold text-[#FACC15] shrink-0">
-                  <AlarmClock className="h-3.5 w-3.5 shrink-0" />
-                  <span>{alarmFallback.preorder.alarmTime}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2">
+                <span className="text-xs font-extrabold text-slate-900 break-words min-w-0">
+                  {savedNotice.label}
                 </span>
-                <span className="text-xs font-bold text-slate-900 text-right break-words min-w-0">
-                  {alarmFallback.label}
-                </span>
+                {savedNotice.autoCopied && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
+                    <Check className="h-3 w-3 shrink-0" />
+                    <span>{tr(lang, 'Скопировано', 'Copiat')}</span>
+                  </span>
+                )}
               </div>
 
               <button
                 type="button"
-                onClick={() => void handleCopyFallbackLabel()}
+                onClick={() => void handleCopySavedLabel()}
                 className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-3 py-2 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
               >
-                {copiedLabel ? (
+                {copiedSavedBtn ? (
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
                 ) : (
                   <Copy className="h-4 w-4 shrink-0" />
                 )}
                 <span>
-                  {copiedLabel
-                    ? tr(
-                        lang,
-                        `Скопировано — вставьте в название будильника на ${alarmFallback.preorder.alarmTime}`,
-                        `Copiat — inserați în numele alarmei pentru ${alarmFallback.preorder.alarmTime}`
-                      )
+                  {copiedSavedBtn
+                    ? tr(lang, 'Скопировано', 'Copiat')
                     : tr(lang, 'Скопировать метку', 'Copiază eticheta')}
                 </span>
               </button>
@@ -518,8 +427,8 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
               <p className="text-xs text-slate-400">
                 {tr(
                   lang,
-                  'Заполните форму слева и сразу поставьте будильник на нужный час',
-                  'Completați formularul și setați alarma pentru ora dorită'
+                  'Заполните дату, время и детали заказа — предзаказ сохранится в списке',
+                  'Completați data, ora și detaliile comenzii — precomanda va fi salvată în listă'
                 )}
               </p>
             </div>
@@ -529,7 +438,8 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                 const isToday = item.orderDate === todayISO;
                 const isTomorrow = item.orderDate === tomorrowISO;
                 const isPast = item.orderDate < todayISO;
-                const label = formatPreorderAlarmLabel(item);
+                const label = formatPreorderLabel(item);
+                const isCopied = copiedCardId === item.id;
 
                 return (
                   <article
@@ -559,9 +469,11 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-sm font-bold text-slate-900 break-words">
-                          {item.address}
-                        </div>
+                        {item.address.trim() && (
+                          <div className="text-sm font-bold text-slate-900 break-words">
+                            {item.address}
+                          </div>
+                        )}
                         {item.comment && (
                           <div className="text-xs text-slate-600 break-words">
                             {item.comment}
@@ -582,8 +494,8 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                           type="button"
                           onClick={() => {
                             if (editingId === item.id) resetForm();
-                            if (alarmFallback?.preorder.id === item.id) {
-                              setAlarmFallback(null);
+                            if (savedNotice?.id === item.id) {
+                              setSavedNotice(null);
                             }
                             onDeletePreorder(item.id);
                           }}
@@ -598,13 +510,19 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70">
                       <button
                         type="button"
-                        onClick={() => launchAlarmForPreorder(item)}
+                        onClick={() => void handleCopyCardLabel(item)}
                         title={label}
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
                       >
-                        <AlarmClock className="h-3.5 w-3.5 shrink-0" />
+                        {isCopied ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5 shrink-0" />
+                        )}
                         <span>
-                          {tr(lang, 'Будильник', 'Alarmă')} {item.alarmTime}
+                          {isCopied
+                            ? tr(lang, 'Скопировано', 'Copiat')
+                            : tr(lang, 'Скопировать метку', 'Copiază eticheta')}
                         </span>
                       </button>
 

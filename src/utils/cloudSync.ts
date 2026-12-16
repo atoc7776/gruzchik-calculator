@@ -515,10 +515,12 @@ function buildPreorderCreatePayload(preorder: Preorder, uid: string): DocumentDa
   const orderTime = /^\d{2}:\d{2}$/.test(preorder.orderTime)
     ? preorder.orderTime
     : '09:00';
-  const alarmTime = /^\d{2}:\d{2}$/.test(preorder.alarmTime)
-    ? preorder.alarmTime
-    : '07:00';
-  const address = truncate(preorder.address || 'Адрес', 300) || 'Адрес';
+  const alarmTime =
+    preorder.alarmTime && /^\d{2}:\d{2}$/.test(preorder.alarmTime)
+      ? preorder.alarmTime
+      : '00:00';
+  const trimmedAddress = preorder.address.trim();
+  const address = trimmedAddress ? trimmedAddress.slice(0, 300) : '—';
   const clientCreatedAt =
     preorder.createdAt && preorder.createdAt.length >= 10
       ? preorder.createdAt.slice(0, 64)
@@ -550,10 +552,12 @@ function buildPreorderUpdatePayload(preorder: Preorder): DocumentData {
   const orderTime = /^\d{2}:\d{2}$/.test(preorder.orderTime)
     ? preorder.orderTime
     : '09:00';
-  const alarmTime = /^\d{2}:\d{2}$/.test(preorder.alarmTime)
-    ? preorder.alarmTime
-    : '07:00';
-  const address = truncate(preorder.address || 'Адрес', 300) || 'Адрес';
+  const alarmTime =
+    preorder.alarmTime && /^\d{2}:\d{2}$/.test(preorder.alarmTime)
+      ? preorder.alarmTime
+      : '00:00';
+  const trimmedAddress = preorder.address.trim();
+  const address = trimmedAddress ? trimmedAddress.slice(0, 300) : '—';
 
   return {
     orderDate,
@@ -573,18 +577,19 @@ export function docToPreorder(data: DocumentData): Preorder | null {
     !data ||
     typeof data.id !== 'string' ||
     typeof data.orderDate !== 'string' ||
-    typeof data.orderTime !== 'string' ||
-    typeof data.alarmTime !== 'string' ||
-    typeof data.address !== 'string'
+    typeof data.orderTime !== 'string'
   ) {
     return null;
   }
+  const rawAddress = typeof data.address === 'string' ? data.address : '';
   const preorder: Preorder = {
     id: data.id,
     orderDate: data.orderDate,
     orderTime: data.orderTime,
-    alarmTime: data.alarmTime,
-    address: data.address,
+    ...(typeof data.alarmTime === 'string' && data.alarmTime !== '00:00'
+      ? { alarmTime: data.alarmTime }
+      : {}),
+    address: rawAddress === '—' ? '' : rawAddress,
     createdAt:
       typeof data.clientCreatedAt === 'string'
         ? data.clientCreatedAt

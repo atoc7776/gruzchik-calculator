@@ -200,7 +200,7 @@ export interface Preorder {
   id: string;
   orderDate: string; // YYYY-MM-DD
   orderTime: string; // HH:MM
-  alarmTime: string; // HH:MM
+  alarmTime?: string; // Legacy optional HH:MM
   address: string;
   comment?: string;
   createdAt: string; // ISO timestamp
