@@ -40,6 +40,9 @@ interface CalculatorViewProps {
   onReset: () => void;
   onOpenEstimate: () => void;
   onSaveToIncome: () => void;
+  isSavingIncome?: boolean;
+  justSavedIncome?: boolean;
+  onNotify?: (message: string) => void;
 }
 
 export const CalculatorView: React.FC<CalculatorViewProps> = ({
@@ -51,6 +54,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   onReset,
   onOpenEstimate,
   onSaveToIncome,
+  isSavingIncome = false,
+  justSavedIncome = false,
+  onNotify,
 }) => {
   const cur = getCurrency(lang);
   const personUnit = tr(lang, 'чел.', 'pers.');
@@ -68,6 +74,101 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     () => formatEstimateText(state, calc, tariffs, lang),
     [state, calc, tariffs, lang]
   );
+
+  const ensureDurationsList = (
+    count: number,
+    existing: CalculatorState['hourlyMemberDurations'],
+    fallbackHours: number,
+    fallbackMinutes: number
+  ) =>
+    Array.from({ length: Math.max(1, count) }, (_, i) => {
+      const slot = existing?.[i];
+      return slot
+        ? { hours: slot.hours, minutes: slot.minutes }
+        : { hours: fallbackHours, minutes: fallbackMinutes };
+    });
+
+  const handleHourlyLoadersChange = (nextCount: number) => {
+    onChange((prev) => ({
+      ...prev,
+      hourlyLoadersCount: nextCount,
+      hourlyMemberDurations: ensureDurationsList(
+        nextCount,
+        prev.hourlyMemberDurations,
+        prev.hours,
+        prev.minutes
+      ),
+      hourlyMyMemberIndex: Math.min(
+        Math.max(0, nextCount - 1),
+        Math.max(0, prev.hourlyMyMemberIndex)
+      ),
+    }));
+  };
+
+  const handleToggleIndividualHourly = (enabled: boolean) => {
+    onChange((prev) => ({
+      ...prev,
+      hourlyIndividualEnabled: enabled,
+      hourlyMemberDurations: ensureDurationsList(
+        prev.hourlyLoadersCount,
+        prev.hourlyMemberDurations,
+        prev.hours,
+        prev.minutes
+      ),
+      hourlyMyMemberIndex: Math.min(
+        Math.max(0, prev.hourlyLoadersCount - 1),
+        Math.max(0, prev.hourlyMyMemberIndex)
+      ),
+    }));
+  };
+
+  const handleMemberDurationChange = (
+    index: number,
+    hours: number,
+    minutes: number
+  ) => {
+    onChange((prev) => {
+      const nextList = ensureDurationsList(
+        prev.hourlyLoadersCount,
+        prev.hourlyMemberDurations,
+        prev.hours,
+        prev.minutes
+      );
+      nextList[index] = {
+        hours: Math.max(0, Math.min(24, hours)),
+        minutes: Math.max(0, Math.min(59, minutes)),
+      };
+      return {
+        ...prev,
+        hourlyMemberDurations: nextList,
+      };
+    });
+  };
+
+  const handleMemberMinutesStep = (index: number, nextMinutes: number) => {
+    const list = ensureDurationsList(
+      state.hourlyLoadersCount,
+      state.hourlyMemberDurations,
+      state.hours,
+      state.minutes
+    );
+    const curSlot = list[index] ?? { hours: 1, minutes: 0 };
+    if (nextMinutes >= 60) {
+      handleMemberDurationChange(
+        index,
+        Math.min(24, curSlot.hours + 1),
+        0
+      );
+    } else if (nextMinutes < 0) {
+      if (curSlot.hours > 0) {
+        handleMemberDurationChange(index, curSlot.hours - 1, 55);
+      } else {
+        handleMemberDurationChange(index, 0, 0);
+      }
+    } else {
+      handleMemberDurationChange(index, curSlot.hours, nextMinutes);
+    }
+  };
 
   const handleMinutesStep = (nextMinutes: number) => {
     if (nextMinutes >= 60) {
@@ -229,70 +330,282 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   <StepperInput
                     label={tr(lang, 'Количество грузчиков', 'Hamali')}
                     value={state.hourlyLoadersCount}
-                    onChange={(v) => update({ hourlyLoadersCount: v })}
+                    onChange={handleHourlyLoadersChange}
                     min={1}
                     max={20}
                     suffix={personUnit}
                   />
-                  <StepperInput
-                    label={tr(lang, 'Часы', 'Ore')}
-                    value={state.hours}
-                    onChange={(v) => update({ hours: v })}
-                    min={0}
-                    max={24}
-                    suffix={hourUnit}
-                  />
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-slate-600">
-                      {tr(lang, 'Минуты (шаг 5)', 'Minute (pas 5)')}
-                    </span>
-                    <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
-                      <button
-                        type="button"
-                        onClick={() => handleMinutesStep(state.minutes - 5)}
-                        disabled={state.hours === 0 && state.minutes === 0}
-                        aria-label={tr(
-                          lang,
-                          'Уменьшить минуты',
-                          'Scade minutele'
-                        )}
-                        className="h-12 w-12 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 shadow-xs border border-slate-200 text-xl font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35 hover:bg-slate-100"
-                      >
-                        −
-                      </button>
-                      <div className="flex flex-1 items-center justify-center gap-1 px-2 min-w-[56px]">
-                        <NumericInput
-                          value={state.minutes}
-                          onChange={(val) => update({ minutes: val })}
-                          min={0}
-                          max={59}
-                          placeholder="0"
-                          ariaLabel={tr(lang, 'Минуты', 'Minute')}
-                          className="w-12 bg-transparent text-center font-mono text-lg font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none"
-                        />
-                        <span className="text-xs font-semibold text-slate-500">
-                          {minUnit}
+
+                  {!state.hourlyIndividualEnabled && (
+                    <>
+                      <StepperInput
+                        label={tr(lang, 'Часы', 'Ore')}
+                        value={state.hours}
+                        onChange={(v) => update({ hours: v })}
+                        min={0}
+                        max={24}
+                        suffix={hourUnit}
+                      />
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs font-semibold text-slate-600">
+                          {tr(lang, 'Минуты (шаг 5)', 'Minute (pas 5)')}
                         </span>
+                        <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                          <button
+                            type="button"
+                            onClick={() => handleMinutesStep(state.minutes - 5)}
+                            disabled={state.hours === 0 && state.minutes === 0}
+                            aria-label={tr(
+                              lang,
+                              'Уменьшить минуты',
+                              'Scade minutele'
+                            )}
+                            className="h-12 w-12 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 shadow-xs border border-slate-200 text-xl font-bold transition-transform duration-100 active:scale-95 disabled:opacity-35 hover:bg-slate-100"
+                          >
+                            −
+                          </button>
+                          <div className="flex flex-1 items-center justify-center gap-1 px-2 min-w-[56px]">
+                            <NumericInput
+                              value={state.minutes}
+                              onChange={(val) => update({ minutes: val })}
+                              min={0}
+                              max={59}
+                              placeholder="0"
+                              ariaLabel={tr(lang, 'Минуты', 'Minute')}
+                              className="w-12 bg-transparent text-center font-mono text-lg font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none"
+                            />
+                            <span className="text-xs font-semibold text-slate-500">
+                              {minUnit}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleMinutesStep(state.minutes + 5)}
+                            aria-label={tr(
+                              lang,
+                              'Увеличить минуты',
+                              'Adaugă minute'
+                            )}
+                            className="h-12 w-12 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs text-xl font-bold transition-transform duration-100 active:scale-95 hover:bg-slate-800"
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleMinutesStep(state.minutes + 5)}
-                        aria-label={tr(
-                          lang,
-                          'Увеличить минуты',
-                          'Adaugă minute'
-                        )}
-                        className="h-12 w-12 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs text-xl font-bold transition-transform duration-100 active:scale-95 hover:bg-slate-800"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
+                    </>
+                  )}
                 </div>
+
+                {/* Toggle: individual crew durations */}
+                {state.hourlyLoadersCount >= 2 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-bold text-slate-900">
+                          {tr(
+                            lang,
+                            'Разное время работы в бригаде',
+                            'Timp diferit în echipă'
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {tr(
+                            lang,
+                            'Если кто-то подключился позже или ушёл раньше',
+                            'Dacă cineva a venit mai târziu sau a plecat mai devreme'
+                          )}
+                        </div>
+                      </div>
+                      <ToggleSwitch
+                        checked={state.hourlyIndividualEnabled}
+                        onChange={handleToggleIndividualHourly}
+                        ariaLabel={tr(
+                          lang,
+                          'Разное время работы в бригаде',
+                          'Timp diferit în echipă'
+                        )}
+                      />
+                    </div>
+
+                    {state.hourlyIndividualEnabled && (
+                      <div className="space-y-2.5 pt-1 border-t border-slate-200/70">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                          <span>
+                            {tr(
+                              lang,
+                              'Отметьте «Это я» для записи в «Мой доход»',
+                              'Bifați «Eu» pentru «Venitul meu»'
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const first = state.hourlyMemberDurations?.[0] ?? {
+                                hours: state.hours,
+                                minutes: state.minutes,
+                              };
+                              update({
+                                hourlyMemberDurations: Array.from(
+                                  { length: state.hourlyLoadersCount },
+                                  () => ({ ...first })
+                                ),
+                              });
+                            }}
+                            className="font-semibold text-amber-700 hover:underline"
+                          >
+                            {tr(
+                              lang,
+                              'Уравнять всех по №1',
+                              'Egalizează toți după №1'
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="space-y-2">
+                          {Array.from(
+                            { length: state.hourlyLoadersCount },
+                            (_, idx) => {
+                              const slot = state.hourlyMemberDurations?.[idx] ?? {
+                                hours: state.hours,
+                                minutes: state.minutes,
+                              };
+                              const isMe = state.hourlyMyMemberIndex === idx;
+                              const memberSum =
+                                calc.hourlyMemberTotals[idx] ?? 0;
+
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`rounded-xl border p-2.5 space-y-2 transition-colors ${
+                                    isMe
+                                      ? 'border-amber-400 bg-white shadow-xs'
+                                      : 'border-slate-200 bg-white/80'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs font-extrabold text-slate-900">
+                                        {tr(lang, 'Грузчик', 'Hamal')} №
+                                        {idx + 1}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          update({ hourlyMyMemberIndex: idx })
+                                        }
+                                        className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                                          isMe
+                                            ? 'bg-[#0F172A] text-[#FACC15]'
+                                            : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {isMe
+                                          ? tr(lang, '✓ Это я', '✓ Eu')
+                                          : tr(lang, 'Это я', 'Eu')}
+                                      </button>
+                                    </div>
+                                    <span className="font-mono text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
+                                      {formatMoney(memberSum)} {cur}
+                                    </span>
+                                  </div>
+
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <StepperInput
+                                      label={tr(lang, 'Часы', 'Ore')}
+                                      value={slot.hours}
+                                      onChange={(h) =>
+                                        handleMemberDurationChange(
+                                          idx,
+                                          h,
+                                          slot.minutes
+                                        )
+                                      }
+                                      min={0}
+                                      max={24}
+                                      suffix={hourUnit}
+                                      compact
+                                    />
+                                    <div className="flex flex-col gap-1">
+                                      <span className="text-[11px] font-semibold text-slate-600">
+                                        {tr(lang, 'Минуты', 'Minute')}
+                                      </span>
+                                      <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleMemberMinutesStep(
+                                              idx,
+                                              slot.minutes - 5
+                                            )
+                                          }
+                                          disabled={
+                                            slot.hours === 0 &&
+                                            slot.minutes === 0
+                                          }
+                                          className="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-white text-slate-900 border border-slate-200 font-bold disabled:opacity-35"
+                                        >
+                                          −
+                                        </button>
+                                        <div className="flex flex-1 items-center justify-center gap-0.5 px-1 min-w-[40px]">
+                                          <NumericInput
+                                            value={slot.minutes}
+                                            onChange={(m) =>
+                                              handleMemberDurationChange(
+                                                idx,
+                                                slot.hours,
+                                                m
+                                              )
+                                            }
+                                            min={0}
+                                            max={59}
+                                            placeholder="0"
+                                            className="w-9 bg-transparent text-center font-mono text-sm font-bold text-slate-900 tabular-nums focus:outline-none"
+                                          />
+                                          <span className="text-[10px] font-semibold text-slate-500">
+                                            {minUnit}
+                                          </span>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleMemberMinutesStep(
+                                              idx,
+                                              slot.minutes + 5
+                                            )
+                                          }
+                                          className="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white font-bold"
+                                        >
+                                          +
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            }
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Live rounding summary */}
                 <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-                  {calc.rawTotalMinutes === 0 ? (
+                  {state.hourlyIndividualEnabled ? (
+                    <>
+                      <span>
+                        {tr(
+                          lang,
+                          `Индивидуальное время · Моя доля (№${state.hourlyMyMemberIndex + 1})`,
+                          `Timp individual · Partea mea (№${state.hourlyMyMemberIndex + 1})`
+                        )}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 tabular-nums">
+                        {formatMoney(calc.hourlyPerLoader)} {cur}
+                      </span>
+                    </>
+                  ) : calc.rawTotalMinutes === 0 ? (
                     <span>
                       {tr(
                         lang,
@@ -301,28 +614,35 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                       )}
                     </span>
                   ) : calc.rawTotalMinutes <= 60 ? (
-                    <span>
-                      {tr(lang, 'Минималка 1 час', 'Tarif minim 1 oră')} ·{' '}
-                      <strong className="text-slate-900">
-                        {formatMoney(tariffs.firstHourRate)} {cur}/{personUnit}
-                      </strong>
-                    </span>
+                    <>
+                      <span>
+                        {tr(lang, 'Минималка 1 час', 'Tarif minim 1 oră')} ·{' '}
+                        <strong className="text-slate-900">
+                          {formatMoney(tariffs.firstHourRate)} {cur}/{personUnit}
+                        </strong>
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 tabular-nums">
+                        {formatMoney(calc.hourlyPerLoader)} {cur}/{personUnit}
+                      </span>
+                    </>
                   ) : (
-                    <span>
-                      {tr(lang, 'К оплате:', 'De achitat:')}{' '}
-                      <strong className="text-slate-900">
-                        {formatDuration(calc.billedMinutes, lang)}
-                      </strong>{' '}
-                      {tr(
-                        lang,
-                        `(1-й час + ${formatDuration(calc.subsequentMinutes, lang)} по ${formatMoney(tariffs.subsequentHourRate)} ${cur}/ч)`,
-                        `(prima oră + ${formatDuration(calc.subsequentMinutes, lang)} la ${formatMoney(tariffs.subsequentHourRate)} ${cur}/h)`
-                      )}
-                    </span>
+                    <>
+                      <span>
+                        {tr(lang, 'К оплате:', 'De achitat:')}{' '}
+                        <strong className="text-slate-900">
+                          {formatDuration(calc.billedMinutes, lang)}
+                        </strong>{' '}
+                        {tr(
+                          lang,
+                          `(1-й час + ${formatDuration(calc.subsequentMinutes, lang)} по ${formatMoney(tariffs.subsequentHourRate)} ${cur}/ч)`,
+                          `(prima oră + ${formatDuration(calc.subsequentMinutes, lang)} la ${formatMoney(tariffs.subsequentHourRate)} ${cur}/h)`
+                        )}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 tabular-nums">
+                        {formatMoney(calc.hourlyPerLoader)} {cur}/{personUnit}
+                      </span>
+                    </>
                   )}
-                  <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.hourlyPerLoader)} {cur}/{personUnit}
-                  </span>
                 </div>
 
                 {/* Walk-up sub-block */}
@@ -1288,11 +1608,17 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               <div className="mt-2 border-t border-slate-100 pt-2.5">
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-medium text-slate-600">
-                    {tr(
-                      lang,
-                      'На 1 грузчика (моя доля)',
-                      'Per hamal (partea mea)'
-                    )}
+                    {state.hourlyEnabled && state.hourlyIndividualEnabled
+                      ? tr(
+                          lang,
+                          `Моя доля (Грузчик №${state.hourlyMyMemberIndex + 1})`,
+                          `Partea mea (Hamal №${state.hourlyMyMemberIndex + 1})`
+                        )
+                      : tr(
+                          lang,
+                          'На 1 грузчика (моя доля)',
+                          'Per hamal (partea mea)'
+                        )}
                   </span>
                   <span className="font-mono text-lg font-bold text-emerald-700 tabular-nums">
                     {formatMoney(calc.myShareTotal)} {cur}
@@ -1437,17 +1763,22 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   disabled={calc.grandTotal <= 0}
                   variant="compact"
                   buttonSizeClass="h-12 w-11"
+                  onNotify={onNotify}
                 />
               </div>
 
               <button
                 type="button"
                 onClick={onSaveToIncome}
-                disabled={calc.myShareTotal <= 0}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-emerald-800 disabled:opacity-40 whitespace-nowrap"
+                disabled={calc.myShareTotal <= 0 || isSavingIncome}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-emerald-800 disabled:opacity-55 whitespace-nowrap"
               >
                 <Check className="h-4 w-4" />
-                <span>{tr(lang, '+ В мой доход', '+ În venitul meu')}</span>
+                <span>
+                  {justSavedIncome
+                    ? tr(lang, 'Сохранено в доход ✓', 'Salvat în venit ✓')
+                    : tr(lang, '+ В мой доход', '+ În venitul meu')}
+                </span>
               </button>
             </div>
           </div>
@@ -1468,7 +1799,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </span>
               </div>
               <div className="text-xs text-slate-600">
-                {tr(lang, 'На 1 грузчика:', 'Per hamal:')}{' '}
+                {state.hourlyEnabled && state.hourlyIndividualEnabled
+                  ? tr(
+                      lang,
+                      `Моя доля (№${state.hourlyMyMemberIndex + 1}):`,
+                      `Partea mea (№${state.hourlyMyMemberIndex + 1}):`
+                    )
+                  : tr(lang, 'На 1 грузчика:', 'Per hamal:')}{' '}
                 <strong className="font-mono text-emerald-700 tabular-nums">
                   {formatMoney(calc.myShareTotal)} {cur}
                 </strong>
@@ -1515,18 +1852,21 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 disabled={calc.grandTotal <= 0}
                 variant="compact"
                 buttonSizeClass="h-11 w-10 min-[390px]:w-11"
+                onNotify={onNotify}
               />
             </div>
 
             <button
               type="button"
               onClick={onSaveToIncome}
-              disabled={calc.myShareTotal <= 0}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
+              disabled={calc.myShareTotal <= 0 || isSavingIncome}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white active:scale-[0.98] disabled:opacity-55 whitespace-nowrap"
             >
               <Check className="h-4 w-4 shrink-0" />
               <span className="truncate">
-                {tr(lang, '+ В мой доход', '+ În venitul meu')}
+                {justSavedIncome
+                  ? tr(lang, 'Сохранено в доход ✓', 'Salvat în venit ✓')
+                  : tr(lang, '+ В мой доход', '+ În venitul meu')}
               </span>
             </button>
           </div>

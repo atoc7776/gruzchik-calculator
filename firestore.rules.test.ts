@@ -95,4 +95,19 @@ export const DIRTY_DOZEN_CASES = [
     path: 'users/u1/entries/e1',
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '13. Cross-user preorder access on /users/u1/preorders/p1',
+    auth: { uid: 'u2', email_verified: true },
+    operation: 'get',
+    path: 'users/u1/preorders/p1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '14. Preorder shadow field / invalid time format',
+    auth: { uid: 'u1', email_verified: true },
+    operation: 'create',
+    path: 'users/u1/preorders/p1',
+    payload: { orderTime: '99:99:99', isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
 ] as const;

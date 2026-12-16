@@ -25,6 +25,7 @@ interface EstimateModalProps {
   estimateText: string;
   initialCopied: boolean;
   onClose: () => void;
+  onNotify?: (message: string) => void;
 }
 
 type EstimateViewMode = 'text' | 'image';
@@ -35,6 +36,7 @@ export const EstimateModal: React.FC<EstimateModalProps> = ({
   estimateText,
   initialCopied,
   onClose,
+  onNotify,
 }) => {
   const [mode, setMode] = useState<EstimateViewMode>('text');
   const [copied, setCopied] = useState(initialCopied);
@@ -230,6 +232,7 @@ export const EstimateModal: React.FC<EstimateModalProps> = ({
                 lang={lang}
                 estimateText={estimateText}
                 variant="labeled"
+                onNotify={onNotify}
               />
 
               <div className="flex items-center gap-3">

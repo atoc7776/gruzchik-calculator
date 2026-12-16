@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import type { User } from 'firebase/auth';
 import {
+  AlertTriangle,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
@@ -27,7 +28,12 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { AppLanguage, IncomeEntry, TariffSettings } from '../types/calculator';
+import {
+  AppLanguage,
+  IncomeEntry,
+  Preorder,
+  TariffSettings,
+} from '../types/calculator';
 import { EditIncomeEntryModal } from './EditIncomeEntryModal';
 import {
   canShareBackupFile,
@@ -55,11 +61,16 @@ import {
 interface IncomeDiaryViewProps {
   lang: AppLanguage;
   entries: IncomeEntry[];
+  preorders: Preorder[];
   tariffs: TariffSettings;
   user: User | null;
   authReady: boolean;
   authError: string | null;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
+  newEntriesSinceBackup: number;
+  backupSnoozeAt: number;
+  onBackupCompleted: () => void;
+  onSnoozeBackupReminder: () => void;
   onSignInGoogle: () => void;
   onSignOutGoogle: () => void;
   onManualSync: () => void;
@@ -69,7 +80,8 @@ interface IncomeDiaryViewProps {
   onImportBackup: (
     entries: IncomeEntry[],
     tariffs: TariffSettings | undefined,
-    mode: 'merge' | 'replace'
+    mode: 'merge' | 'replace',
+    preorders?: Preorder[]
   ) => void;
   onNotify: (message: string) => void;
 }
@@ -93,11 +105,16 @@ function diffDaysInclusive(startISO: string, endISO: string): number {
 export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   lang,
   entries,
+  preorders,
   tariffs,
   user,
   authReady,
   authError,
   syncStatus,
+  newEntriesSinceBackup,
+  backupSnoozeAt,
+  onBackupCompleted,
+  onSnoozeBackupReminder,
   onSignInGoogle,
   onSignOutGoogle,
   onManualSync,
@@ -131,6 +148,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
 
   // Backup & Restore state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const backupSectionRef = useRef<HTMLElement | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(() =>
     loadLastBackupDate()
   );
@@ -139,6 +157,12 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   );
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const supportsShareFile = useMemo(() => canShareBackupFile(), []);
+
+  const isGoogleSynced = Boolean(user && syncStatus !== 'error');
+  const backupReminderThreshold = isGoogleSynced ? 40 : 10;
+  const shouldShowBackupReminder =
+    entries.length > 0 &&
+    newEntriesSinceBackup >= backupSnoozeAt + backupReminderThreshold;
 
   // Map date -> entries & totals
   const byDate = useMemo(() => {
@@ -338,6 +362,32 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   }, [entries, yearPrefix, monthShort]);
 
   const selectedDayInfo = byDate.get(selectedDate) ?? { total: 0, items: [] };
+  const selectedYearMonthAmount = monthlyChartData[viewMonth]?.amount ?? 0;
+
+  const restorePreviewStats = useMemo(() => {
+    if (!pendingRestore) return null;
+    const list = pendingRestore.entries;
+    if (list.length === 0) {
+      return {
+        totalAmount: 0,
+        minDate: null as string | null,
+        maxDate: null as string | null,
+        sample: [] as IncomeEntry[],
+      };
+    }
+    let totalAmount = 0;
+    let minDate = list[0].date;
+    let maxDate = list[0].date;
+    for (const item of list) {
+      totalAmount += item.amount;
+      if (item.date < minDate) minDate = item.date;
+      if (item.date > maxDate) maxDate = item.date;
+    }
+    const sample = [...list]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 3);
+    return { totalAmount, minDate, maxDate, sample };
+  }, [pendingRestore]);
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -778,7 +828,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Daily Chart */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between gap-2 pb-4">
+          <div className="flex items-center justify-between gap-2 pb-2.5">
             <div>
               <h3 className="text-base font-bold text-slate-900">
                 {tr(lang, 'Доход по дням месяца', 'Venit pe zile ale lunii')}
@@ -792,8 +842,26 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                 )}
               </p>
             </div>
-            <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+            <span className="font-mono text-sm font-bold text-slate-900 tabular-nums shrink-0">
               {formatMoney(monthStats.total)} {cur}
+            </span>
+          </div>
+
+          {/* Selected Day Strip */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+            <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
+              <span>{tr(lang, 'Выбранный день:', 'Ziua selectată:')}</span>
+              <strong className="font-mono text-slate-900">
+                {formatDateRU(selectedDate)}
+              </strong>
+              <span className="text-slate-400">·</span>
+              <span className="text-slate-600">
+                {selectedDayInfo.items.length}{' '}
+                {tr(lang, 'заказ.', 'comenzi')}
+              </span>
+            </div>
+            <span className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
+              {formatMoney(selectedDayInfo.total)} {cur}
             </span>
           </div>
 
@@ -801,7 +869,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={dailyChartData}
-                margin={{ top: 8, right: 4, left: -12, bottom: 0 }}
+                margin={{ top: 8, right: 6, left: 6, bottom: 0 }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
@@ -819,7 +887,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   tick={{ fontSize: 11, fill: '#64748B' }}
                   tickLine={false}
                   axisLine={false}
-                  width={48}
+                  width={58}
                 />
                 <Tooltip
                   cursor={{ fill: '#F1F5F9' }}
@@ -872,7 +940,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
 
         {/* 12 Months Chart */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between gap-2 pb-4">
+          <div className="flex items-center justify-between gap-2 pb-2.5">
             <div>
               <h3 className="text-base font-bold text-slate-900">
                 {tr(
@@ -889,7 +957,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                 )}
               </p>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setViewYear((y) => y - 1)}
@@ -912,11 +980,28 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </div>
           </div>
 
+          {/* Selected Month Strip */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-orange-50/75 px-3 py-2 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+              <span>{tr(lang, 'Выбранный месяц:', 'Luna selectată:')}</span>
+              <strong className="text-slate-950">
+                {monthNames[viewMonth]} {viewYear}
+              </strong>
+              <span className="text-slate-400">·</span>
+              <span className="text-slate-600">
+                {monthStats.count} {tr(lang, 'заказ.', 'comenzi')}
+              </span>
+            </div>
+            <span className="font-mono text-sm font-extrabold text-amber-800 tabular-nums">
+              {formatMoney(selectedYearMonthAmount)} {cur}
+            </span>
+          </div>
+
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={monthlyChartData}
-                margin={{ top: 8, right: 4, left: -12, bottom: 0 }}
+                margin={{ top: 8, right: 6, left: 6, bottom: 0 }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
@@ -933,7 +1018,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   tick={{ fontSize: 11, fill: '#64748B' }}
                   tickLine={false}
                   axisLine={false}
-                  width={48}
+                  width={58}
                 />
                 <Tooltip
                   cursor={{ fill: '#F1F5F9' }}
@@ -1092,7 +1177,10 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
       </section>
 
       {/* Local Backup & Transfer */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+      <section
+        ref={backupSectionRef}
+        className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-start gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
@@ -1109,8 +1197,8 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               <p className="text-xs text-slate-500">
                 {tr(
                   lang,
-                  'Чтобы не потерять записи при удалении приложения или смене телефона, сохраните файл на устройство или отправьте себе в Telegram / облако.',
-                  'Pentru a nu pierde înregistrările la ștergerea aplicației sau schimbarea telefonului, salvați fișierul pe dispozitiv sau trimiteți-l în Telegram / cloud.'
+                  'Сохраняйте файл (.json / .csv) на устройство или в Telegram — удобно переносить и как страховка.',
+                  'Salvați fișierul (.json / .csv) pe dispozitiv sau în Telegram — util ca copie de siguranță.'
                 )}
               </p>
             </div>
@@ -1128,6 +1216,59 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
         </div>
 
+        {/* Smart Non-Intrusive Backup Reminder */}
+        {shouldShowBackupReminder && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-300 bg-orange-50/80 px-3.5 py-2.5">
+            <div className="text-xs text-slate-800">
+              <span className="font-bold text-slate-950">
+                {tr(
+                  lang,
+                  `Добавлено новых записей: ${newEntriesSinceBackup}.`,
+                  `Înregistrări noi adăugate: ${newEntriesSinceBackup}.`
+                )}
+              </span>{' '}
+              {isGoogleSynced
+                ? tr(
+                    lang,
+                    'Google-синхронизация включена, но на всякий случай можно скачать локальный файл.',
+                    'Sincronizarea Google este activă, dar puteți descărca și o copie locală.'
+                  )
+                : tr(
+                    lang,
+                    'Рекомендуем сохранить резервную копию, чтобы записи не потерялись при переустановке.',
+                    'Recomandăm salvarea unei copii de rezervă pentru siguranță.'
+                  )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const ts = downloadBackupFile(entries, tariffs, preorders);
+                  setLastBackupAt(ts);
+                  onBackupCompleted();
+                  onNotify(
+                    tr(
+                      lang,
+                      'Резервная копия скачана в Загрузки',
+                      'Copia de rezervă a fost descărcată'
+                    )
+                  );
+                }}
+                className="min-h-[36px] rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
+              >
+                {tr(lang, 'Сохранить копию', 'Salvează copia')}
+              </button>
+              <button
+                type="button"
+                onClick={onSnoozeBackupReminder}
+                className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                {tr(lang, 'Позже', 'Mai târziu')}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {supportsShareFile && (
             <button
@@ -1137,9 +1278,11 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   const res = await shareOrDownloadBackup(
                     entries,
                     tariffs,
-                    lang
+                    lang,
+                    preorders
                   );
                   setLastBackupAt(res.timestamp);
+                  onBackupCompleted();
                   onNotify(
                     res.shared
                       ? tr(
@@ -1155,8 +1298,9 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   );
                 } catch (err) {
                   if ((err as Error)?.name !== 'AbortError') {
-                    const ts = downloadBackupFile(entries, tariffs);
+                    const ts = downloadBackupFile(entries, tariffs, preorders);
                     setLastBackupAt(ts);
+                    onBackupCompleted();
                     onNotify(
                       tr(
                         lang,
@@ -1183,8 +1327,9 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              const ts = downloadBackupFile(entries, tariffs);
+              const ts = downloadBackupFile(entries, tariffs, preorders);
               setLastBackupAt(ts);
+              onBackupCompleted();
               onNotify(
                 tr(
                   lang,
@@ -1209,7 +1354,9 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             type="button"
             disabled={entries.length === 0}
             onClick={() => {
-              downloadIncomeCSV(entries, lang);
+              const ts = downloadIncomeCSV(entries, lang);
+              setLastBackupAt(ts);
+              onBackupCompleted();
               onNotify(
                 tr(lang, 'Таблица CSV скачана', 'Tabelul CSV a fost descărcat')
               );
@@ -1234,8 +1381,8 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             <span>
               {tr(
                 lang,
-                'Восстановить из файла',
-                'Restaurează din fișier'
+                'Восстановить (.json / .csv)',
+                'Restaurează (.json / .csv)'
               )}
             </span>
           </button>
@@ -1244,7 +1391,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,application/json"
+          accept=".json,.csv,application/json,text/csv"
           className="hidden"
           onChange={async (e) => {
             const file = e.target.files?.[0];
@@ -1252,7 +1399,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             if (!file) return;
             try {
               const text = await file.text();
-              const parsed = parseBackupText(text, lang);
+              const parsed = parseBackupText(text, lang, file.name);
               setPendingRestore(parsed);
               setRestoreError(null);
             } catch (err) {
@@ -1276,25 +1423,86 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
         )}
 
-        {pendingRestore && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
-            <div className="text-xs text-slate-700">
-              {tr(
-                lang,
-                'Найдено записей в файле:',
-                'Înregistrări găsite în fișier:'
-              )}{' '}
-              <strong className="text-slate-900">
-                {pendingRestore.entries.length}
-              </strong>
-              {pendingRestore.tariffs
-                ? tr(
-                    lang,
-                    ' · включая настройки тарифов',
-                    ' · inclusiv setările tarifelor'
-                  )
-                : ''}
+        {pendingRestore && restorePreviewStats && (
+          <div className="rounded-xl border border-slate-300 bg-slate-50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-900">
+                {tr(
+                  lang,
+                  `Предпросмотр файла (${pendingRestore.format.toUpperCase()}):`,
+                  `Previzualizare fișier (${pendingRestore.format.toUpperCase()}):`
+                )}{' '}
+                <span className="text-emerald-700">
+                  {pendingRestore.entries.length}{' '}
+                  {tr(lang, 'записей', 'înregistrări')}
+                </span>
+                {pendingRestore.preorders?.length
+                  ? tr(
+                      lang,
+                      ` · ${pendingRestore.preorders.length} предзаказ.`,
+                      ` · ${pendingRestore.preorders.length} precomenzi`
+                    )
+                  : ''}
+                {pendingRestore.tariffs
+                  ? tr(lang, ' · тарифы', ' · tarife')
+                  : ''}
+              </div>
+              <span className="font-mono text-xs font-extrabold text-slate-900">
+                {formatMoney(restorePreviewStats.totalAmount)} {cur}
+              </span>
             </div>
+
+            {restorePreviewStats.minDate && restorePreviewStats.maxDate && (
+              <div className="text-[11px] text-slate-500">
+                {tr(lang, 'Период:', 'Perioadă:')}{' '}
+                {formatDateRU(restorePreviewStats.minDate)} —{' '}
+                {formatDateRU(restorePreviewStats.maxDate)}
+              </div>
+            )}
+
+            {restorePreviewStats.sample.length > 0 && (
+              <div className="space-y-1 rounded-lg border border-slate-200 bg-white p-2.5">
+                {restorePreviewStats.sample.map((sampleItem, sIdx) => (
+                  <div
+                    key={sIdx}
+                    className="flex items-center justify-between gap-2 text-[11px] text-slate-700"
+                  >
+                    <span className="truncate">
+                      <strong className="font-mono text-slate-900">
+                        {formatDateRU(sampleItem.date)}
+                      </strong>{' '}
+                      · {formatIncomeEntrySummary(sampleItem, lang)}
+                    </span>
+                    <span className="font-mono font-bold text-slate-900 shrink-0">
+                      {formatMoney(sampleItem.amount)} {cur}
+                    </span>
+                  </div>
+                ))}
+                {pendingRestore.entries.length > 3 && (
+                  <div className="text-[11px] text-slate-400">
+                    {tr(
+                      lang,
+                      `…и ещё ${pendingRestore.entries.length - 3}`,
+                      `…și încă ${pendingRestore.entries.length - 3}`
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {entries.length > 0 && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                <span>
+                  {tr(
+                    lang,
+                    `Безопаснее нажать «Добавить к текущим». Режим «Заменить всё» удалит ваши текущие ${entries.length} записей.`,
+                    `Mai sigur este «Adaugă la cele curente». «Înlocuiește tot» va șterge cele ${entries.length} înregistrări actuale.`
+                  )}
+                </span>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -1302,8 +1510,11 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   onImportBackup(
                     pendingRestore.entries,
                     pendingRestore.tariffs,
-                    'merge'
+                    'merge',
+                    pendingRestore.preorders
                   );
+                  onBackupCompleted();
+                  setLastBackupAt(new Date().toISOString());
                   setPendingRestore(null);
                 }}
                 className="min-h-[40px] rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
@@ -1316,11 +1527,14 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   onImportBackup(
                     pendingRestore.entries,
                     pendingRestore.tariffs,
-                    'replace'
+                    'replace',
+                    pendingRestore.preorders
                   );
+                  onBackupCompleted();
+                  setLastBackupAt(new Date().toISOString());
                   setPendingRestore(null);
                 }}
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                className="min-h-[40px] rounded-xl border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
               >
                 {tr(lang, 'Заменить всё', 'Înlocuiește tot')}
               </button>

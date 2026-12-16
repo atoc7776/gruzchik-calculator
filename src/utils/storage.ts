@@ -1,12 +1,14 @@
 import {
   AppLanguage,
   IncomeEntry,
+  Preorder,
   TariffSettings,
 } from '../types/calculator';
 import { DEFAULT_TARIFFS } from './calculations';
 
 const TARIFFS_STORAGE_KEY = 'gruzchik_tariffs_v1';
 const INCOME_STORAGE_KEY = 'gruzchik_income_entries_v1';
+const PREORDERS_STORAGE_KEY = 'gruzchik_preorders_v1';
 const LANGUAGE_STORAGE_KEY = 'gruzchik_lang_v1';
 
 export function loadLanguage(): AppLanguage {
@@ -63,6 +65,26 @@ export function loadIncomeEntries(): IncomeEntry[] {
 export function saveIncomeEntries(entries: IncomeEntry[]): void {
   try {
     localStorage.setItem(INCOME_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota errors silently
+  }
+}
+
+export function loadPreorders(): Preorder[] {
+  try {
+    const raw = localStorage.getItem(PREORDERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
+export function savePreorders(preorders: Preorder[]): void {
+  try {
+    localStorage.setItem(PREORDERS_STORAGE_KEY, JSON.stringify(preorders));
   } catch {
     // Ignore storage quota errors silently
   }

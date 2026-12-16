@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
+  AlarmClock,
+  BellOff,
   Calculator,
   CalendarDays,
   CheckCircle2,
@@ -13,6 +15,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { EstimateModal } from './components/EstimateModal';
 import { IncomeDiaryView } from './components/IncomeDiaryView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PreordersView } from './components/PreordersView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SplashScreen } from './components/SplashScreen';
 import { TariffSettingsModal } from './components/TariffSettingsModal';
@@ -27,8 +30,18 @@ import {
   AppLanguage,
   CalculatorState,
   IncomeEntry,
+  Preorder,
   TariffSettings,
 } from './types/calculator';
+import { formatPreorderAlarmLabel, playAlarmChime } from './utils/alarm';
+import {
+  incrementNewEntriesSinceBackup,
+  loadBackupSnoozeAt,
+  loadNewEntriesSinceBackup,
+  requestPersistentStorage,
+  resetNewEntriesSinceBackup,
+  snoozeBackupReminder,
+} from './utils/backup';
 import {
   buildIncomeEntryFromCalculator,
   calculateOrder,
@@ -37,28 +50,42 @@ import {
   formatDateRU,
   formatEstimateText,
   formatMoney,
+  getTodayLocalISO,
 } from './utils/calculations';
-import { requestPersistentStorage } from './utils/backup';
 import {
   pushEntryCreate,
   pushEntryDelete,
   pushEntryUpdate,
   pushImportedEntries,
+  pushImportedPreorders,
+  pushPreorderCreate,
+  pushPreorderDelete,
+  pushPreorderUpdate,
   pushTariffs,
+  sortPreorders,
   subscribeUserEntries,
+  subscribeUserPreorders,
   syncOnSignIn,
+  syncPreordersOnSignIn,
 } from './utils/cloudSync';
 import { getCurrency, tr } from './utils/i18n';
 import {
   loadIncomeEntries,
   loadLanguage,
+  loadPreorders,
   loadTariffs,
   saveIncomeEntries,
   saveLanguage,
+  savePreorders,
   saveTariffs,
 } from './utils/storage';
 
-type ActiveTab = 'calculator' | 'income';
+type ActiveTab = 'calculator' | 'preorders' | 'income';
+
+interface ToastState {
+  message: string;
+  undoEntryId?: string;
+}
 
 export default function App() {
   const [language, setLanguage] = useState<AppLanguage>(() => loadLanguage());
@@ -69,6 +96,16 @@ export default function App() {
   );
   const [incomeEntries, setIncomeEntries] = useState<IncomeEntry[]>(() =>
     loadIncomeEntries()
+  );
+  const [preorders, setPreorders] = useState<Preorder[]>(() =>
+    sortPreorders(loadPreorders())
+  );
+
+  const [newEntriesSinceBackup, setNewEntriesSinceBackup] = useState<number>(() =>
+    loadNewEntriesSinceBackup()
+  );
+  const [backupSnoozeAt, setBackupSnoozeAt] = useState<number>(() =>
+    loadBackupSnoozeAt()
   );
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -81,7 +118,12 @@ export default function App() {
     text: '',
     copied: false,
   });
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [isSavingIncome, setIsSavingIncome] = useState(false);
+  const [justSavedIncome, setJustSavedIncome] = useState(false);
+  const [activeAlarmPreorder, setActiveAlarmPreorder] =
+    useState<Preorder | null>(null);
+
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -91,10 +133,19 @@ export default function App() {
 
   const latestEntriesRef = useRef(incomeEntries);
   latestEntriesRef.current = incomeEntries;
+  const latestPreordersRef = useRef(preorders);
+  latestPreordersRef.current = preorders;
   const latestTariffsRef = useRef(tariffs);
   latestTariffsRef.current = tariffs;
   const latestLangRef = useRef(language);
   latestLangRef.current = language;
+  const saveCooldownRef = useRef<number>(0);
+  const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const firedAlarmKeysRef = useRef<Set<string>>(new Set());
+
+  const showToast = useCallback((message: string, undoEntryId?: string) => {
+    setToast({ message, undoEntryId });
+  }, []);
 
   useEffect(() => {
     saveLanguage(language);
@@ -114,42 +165,120 @@ export default function App() {
   }, [incomeEntries]);
 
   useEffect(() => {
+    savePreorders(preorders);
+  }, [preorders]);
+
+  useEffect(() => {
     requestPersistentStorage();
   }, []);
 
   useEffect(() => {
-    if (!toastMessage) return;
-    const timer = setTimeout(() => setToastMessage(null), 3000);
+    if (!toast) return;
+    const duration = toast.undoEntryId ? 5000 : 3000;
+    const timer = setTimeout(() => setToast(null), duration);
     return () => clearTimeout(timer);
-  }, [toastMessage]);
+  }, [toast]);
 
-  const runInitialCloudSync = useCallback(async (firebaseUser: User) => {
-    setSyncStatus('syncing');
-    try {
-      const result = await syncOnSignIn(
-        firebaseUser.uid,
-        latestEntriesRef.current,
-        latestTariffsRef.current
-      );
-      setIncomeEntries(result.mergedEntries);
-      if (result.cloudTariffs) {
-        setTariffs(result.cloudTariffs);
+  useEffect(() => {
+    return () => {
+      if (justSavedTimerRef.current) {
+        clearTimeout(justSavedTimerRef.current);
       }
-      setSyncStatus('synced');
-      if (result.downloadedCount > 0 || result.uploadedCount > 0) {
-        const curLang = latestLangRef.current;
-        setToastMessage(
-          tr(
-            curLang,
-            `Синхронизировано с Google (в облако: ${result.uploadedCount}, с облака: ${result.downloadedCount})`,
-            `Sincronizat cu Google (încărcat: ${result.uploadedCount}, descărcat: ${result.downloadedCount})`
-          )
-        );
-      }
-    } catch {
-      setSyncStatus('error');
-    }
+    };
   }, []);
+
+  // In-app alarm monitor for saved preorders (audio chime + notification fallback)
+  useEffect(() => {
+    if (preorders.length === 0) return;
+
+    const checkAlarms = () => {
+      const now = new Date();
+      const todayISO = getTodayLocalISO();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const nowHHMM = `${hh}:${mm}`;
+
+      for (const item of preorders) {
+        if (item.orderDate === todayISO && item.alarmTime === nowHHMM) {
+          const alarmKey = `${item.id}|${item.orderDate}|${item.alarmTime}`;
+          if (firedAlarmKeysRef.current.has(alarmKey)) continue;
+          firedAlarmKeysRef.current.add(alarmKey);
+
+          setActiveAlarmPreorder(item);
+          playAlarmChime();
+
+          const curLang = latestLangRef.current;
+          const label = formatPreorderAlarmLabel(item);
+          try {
+            if (
+              typeof Notification !== 'undefined' &&
+              Notification.permission === 'granted'
+            ) {
+              new Notification(
+                tr(
+                  curLang,
+                  `Подъём на предзаказ (${item.alarmTime})`,
+                  `Alarmă precomandă (${item.alarmTime})`
+                ),
+                {
+                  body: label,
+                  icon: '/pwa-192x192.png',
+                }
+              );
+            }
+          } catch {
+            // Ignore notification errors in restricted contexts
+          }
+          break;
+        }
+      }
+    };
+
+    checkAlarms();
+    const intervalId = setInterval(checkAlarms, 15000);
+    return () => clearInterval(intervalId);
+  }, [preorders]);
+
+  const runInitialCloudSync = useCallback(
+    async (firebaseUser: User) => {
+      setSyncStatus('syncing');
+      try {
+        const [entryResult, mergedPreorders] = await Promise.all([
+          syncOnSignIn(
+            firebaseUser.uid,
+            latestEntriesRef.current,
+            latestTariffsRef.current
+          ),
+          syncPreordersOnSignIn(
+            firebaseUser.uid,
+            latestPreordersRef.current
+          ),
+        ]);
+        setIncomeEntries(entryResult.mergedEntries);
+        setPreorders(mergedPreorders);
+        if (entryResult.cloudTariffs) {
+          setTariffs(entryResult.cloudTariffs);
+        }
+        setSyncStatus('synced');
+        if (
+          entryResult.downloadedCount > 0 ||
+          entryResult.uploadedCount > 0
+        ) {
+          const curLang = latestLangRef.current;
+          showToast(
+            tr(
+              curLang,
+              `Синхронизировано с Google (в облако: ${entryResult.uploadedCount}, с облака: ${entryResult.downloadedCount})`,
+              `Sincronizat cu Google (încărcat: ${entryResult.uploadedCount}, descărcat: ${entryResult.downloadedCount})`
+            )
+          );
+        }
+      } catch {
+        setSyncStatus('error');
+      }
+    },
+    [showToast]
+  );
 
   useEffect(() => {
     if (!auth || !isCloudSyncConfigured) {
@@ -157,11 +286,17 @@ export default function App() {
       return;
     }
     void completeRedirectSignIn();
-    let unsubscribeSnapshot: (() => void) | null = null;
+    let unsubscribeEntriesSnapshot: (() => void) | null = null;
+    let unsubscribePreordersSnapshot: (() => void) | null = null;
+
     const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (unsubscribeSnapshot) {
-        unsubscribeSnapshot();
-        unsubscribeSnapshot = null;
+      if (unsubscribeEntriesSnapshot) {
+        unsubscribeEntriesSnapshot();
+        unsubscribeEntriesSnapshot = null;
+      }
+      if (unsubscribePreordersSnapshot) {
+        unsubscribePreordersSnapshot();
+        unsubscribePreordersSnapshot = null;
       }
       setUser(firebaseUser);
       setAuthReady(true);
@@ -173,10 +308,21 @@ export default function App() {
 
       await runInitialCloudSync(firebaseUser);
 
-      unsubscribeSnapshot = subscribeUserEntries(
+      unsubscribeEntriesSnapshot = subscribeUserEntries(
         firebaseUser.uid,
         (cloudEntries) => {
           setIncomeEntries(cloudEntries);
+          setSyncStatus('synced');
+        },
+        () => {
+          setSyncStatus('error');
+        }
+      );
+
+      unsubscribePreordersSnapshot = subscribeUserPreorders(
+        firebaseUser.uid,
+        (cloudPreorders) => {
+          setPreorders(cloudPreorders);
           setSyncStatus('synced');
         },
         () => {
@@ -187,7 +333,8 @@ export default function App() {
 
     return () => {
       unsubscribeAuth();
-      if (unsubscribeSnapshot) unsubscribeSnapshot();
+      if (unsubscribeEntriesSnapshot) unsubscribeEntriesSnapshot();
+      if (unsubscribePreordersSnapshot) unsubscribePreordersSnapshot();
     };
   }, [runInitialCloudSync]);
 
@@ -196,7 +343,7 @@ export default function App() {
     try {
       const res = await signInWithGoogle();
       if (res !== 'redirect') {
-        setToastMessage(
+        showToast(
           tr(
             language,
             'Вход через Google выполнен',
@@ -255,14 +402,14 @@ export default function App() {
       }
 
       setAuthError(detailed);
-      setToastMessage(detailed);
+      showToast(detailed);
     }
   };
 
   const handleSignOutGoogle = async () => {
     try {
       await signOutUser();
-      setToastMessage(
+      showToast(
         tr(
           language,
           'Вы вышли из Google-аккаунта (локальные записи сохранены)',
@@ -270,7 +417,7 @@ export default function App() {
         )
       );
     } catch {
-      setToastMessage(
+      showToast(
         tr(language, 'Ошибка при выходе из аккаунта', 'Eroare la deconectare')
       );
     }
@@ -279,7 +426,7 @@ export default function App() {
   const handleManualSync = async () => {
     if (!user) return;
     await runInitialCloudSync(user);
-    setToastMessage(
+    showToast(
       tr(language, 'Синхронизация выполнена', 'Sincronizare finalizată')
     );
   };
@@ -290,6 +437,11 @@ export default function App() {
   );
 
   const currency = getCurrency(language);
+
+  const upcomingPreordersCount = useMemo(() => {
+    const today = getTodayLocalISO();
+    return preorders.filter((p) => p.orderDate >= today).length;
+  }, [preorders]);
 
   const handleResetCalculator = () => {
     setCalcState((prev) => ({
@@ -306,7 +458,7 @@ export default function App() {
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
-    setToastMessage(tr(language, 'Тарифы обновлены', 'Tarifele au fost actualizate'));
+    showToast(tr(language, 'Тарифы обновлены', 'Tarifele au fost actualizate'));
   };
 
   const handleOpenEstimate = async () => {
@@ -325,34 +477,71 @@ export default function App() {
     });
   };
 
+  const handleDeleteEntry = useCallback(
+    (id: string) => {
+      setIncomeEntries((prev) => prev.filter((item) => item.id !== id));
+      if (user) {
+        setSyncStatus('syncing');
+        pushEntryDelete(user.uid, id)
+          .then(() => setSyncStatus('synced'))
+          .catch(() => setSyncStatus('error'));
+      }
+    },
+    [user]
+  );
+
   const handleSaveToIncome = () => {
-    if (calc.myShareTotal <= 0) return;
+    if (calc.myShareTotal <= 0 || isSavingIncome) return;
+    const now = Date.now();
+    if (now - saveCooldownRef.current < 1200) return;
+
+    saveCooldownRef.current = now;
+    setIsSavingIncome(true);
 
     const draft = buildIncomeEntryFromCalculator(calcState, calc, language);
     const newEntry: IncomeEntry = {
       ...draft,
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
       createdAt: new Date().toISOString(),
     };
 
     setIncomeEntries((prev) => [newEntry, ...prev]);
+    setNewEntriesSinceBackup(incrementNewEntriesSinceBackup(1));
+
     if (user) {
       setSyncStatus('syncing');
       pushEntryCreate(user.uid, newEntry)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
-    setToastMessage(
+
+    setJustSavedIncome(true);
+    setIsSavingIncome(false);
+    if (justSavedTimerRef.current) {
+      clearTimeout(justSavedTimerRef.current);
+    }
+    justSavedTimerRef.current = setTimeout(() => {
+      setJustSavedIncome(false);
+    }, 1500);
+
+    showToast(
       tr(
         language,
-        `Сохранено +${formatMoney(calc.myShareTotal)} ${currency} в мой доход за ${formatDateRU(
+        `Сохранено +${formatMoney(calc.myShareTotal)} ${currency} (${formatDateRU(
           calcState.selectedDate
-        )}!`,
-        `Salvat +${formatMoney(calc.myShareTotal)} ${currency} în venitul meu pentru ${formatDateRU(
+        )})`,
+        `Salvat +${formatMoney(calc.myShareTotal)} ${currency} (${formatDateRU(
           calcState.selectedDate
-        )}!`
-      )
+        )})`
+      ),
+      newEntry.id
     );
+  };
+
+  const handleUndoSavedEntry = (entryId: string) => {
+    handleDeleteEntry(entryId);
+    setJustSavedIncome(false);
+    showToast(tr(language, 'Запись отменена', 'Înregistrare anulată'));
   };
 
   const handleAddManualEntry = (
@@ -364,17 +553,23 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
     setIncomeEntries((prev) => [newEntry, ...prev]);
+    setNewEntriesSinceBackup(incrementNewEntriesSinceBackup(1));
+
     if (user) {
       setSyncStatus('syncing');
       pushEntryCreate(user.uid, newEntry)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
-    setToastMessage(
+    showToast(
       tr(
         language,
-        `Добавлено +${formatMoney(entry.amount)} ${currency} за ${formatDateRU(entry.date)}`,
-        `Adăugat +${formatMoney(entry.amount)} ${currency} pentru ${formatDateRU(entry.date)}`
+        `Добавлено +${formatMoney(entry.amount)} ${currency} за ${formatDateRU(
+          entry.date
+        )}`,
+        `Adăugat +${formatMoney(entry.amount)} ${currency} pentru ${formatDateRU(
+          entry.date
+        )}`
       )
     );
   };
@@ -389,45 +584,144 @@ export default function App() {
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
-    setToastMessage(
-      tr(language, 'Запись в дневнике обновлена', 'Înregistrarea din jurnal a fost actualizată')
+    showToast(
+      tr(
+        language,
+        'Запись в дневнике обновлена',
+        'Înregistrarea din jurnal a fost actualizată'
+      )
     );
   };
 
-  const handleDeleteEntry = (id: string) => {
-    setIncomeEntries((prev) => prev.filter((item) => item.id !== id));
+  const handleSavePreorder = (
+    draft: Omit<Preorder, 'id' | 'createdAt'>,
+    editingId?: string
+  ): Preorder => {
+    if (editingId) {
+      const existing = preorders.find((p) => p.id === editingId);
+      const updated: Preorder = {
+        ...draft,
+        id: editingId,
+        createdAt: existing?.createdAt || new Date().toISOString(),
+      };
+      setPreorders((prev) =>
+        sortPreorders(prev.map((p) => (p.id === editingId ? updated : p)))
+      );
+      if (user) {
+        setSyncStatus('syncing');
+        pushPreorderUpdate(user.uid, updated)
+          .then(() => setSyncStatus('synced'))
+          .catch(() => setSyncStatus('error'));
+      }
+      return updated;
+    }
+
+    const created: Preorder = {
+      ...draft,
+      id: `po-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: new Date().toISOString(),
+    };
+    setPreorders((prev) => sortPreorders([...prev, created]));
     if (user) {
       setSyncStatus('syncing');
-      pushEntryDelete(user.uid, id)
+      pushPreorderCreate(user.uid, created)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
+    return created;
+  };
+
+  const handleDeletePreorder = (id: string) => {
+    setPreorders((prev) => prev.filter((item) => item.id !== id));
+    if (activeAlarmPreorder?.id === id) {
+      setActiveAlarmPreorder(null);
+    }
+    if (user) {
+      setSyncStatus('syncing');
+      pushPreorderDelete(user.uid, id)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
+    }
+    showToast(tr(language, 'Предзаказ удалён', 'Precomanda a fost ștearsă'));
+  };
+
+  const handleSendPreorderToCalculator = (preorder: Preorder) => {
+    const commentParts = [
+      preorder.orderTime,
+      preorder.address,
+      preorder.comment || '',
+    ].filter((s) => s.trim().length > 0);
+    setCalcState((prev) => ({
+      ...prev,
+      selectedDate: preorder.orderDate,
+      orderComment: commentParts.join(' · '),
+    }));
+    setActiveTab('calculator');
+    showToast(
+      tr(
+        language,
+        'Данные предзаказа перенесены в калькулятор',
+        'Datele precomenzii au fost transferate în calculator'
+      )
+    );
+  };
+
+  const handleBackupCompleted = () => {
+    resetNewEntriesSinceBackup();
+    setNewEntriesSinceBackup(0);
+    setBackupSnoozeAt(0);
+  };
+
+  const handleSnoozeBackupReminder = () => {
+    const snoozed = snoozeBackupReminder();
+    setBackupSnoozeAt(snoozed);
   };
 
   const handleImportBackup = (
     importedEntries: IncomeEntry[],
     importedTariffs: TariffSettings | undefined,
-    mode: 'merge' | 'replace'
+    mode: 'merge' | 'replace',
+    importedPreorders?: Preorder[]
   ) => {
     const currentIds = incomeEntries.map((e) => e.id);
+    const currentPreorderIds = preorders.map((p) => p.id);
+
     if (mode === 'replace') {
       setIncomeEntries(importedEntries);
       if (importedTariffs) {
         setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
       }
+      if (Array.isArray(importedPreorders)) {
+        setPreorders(sortPreorders(importedPreorders));
+      }
       if (user) {
         setSyncStatus('syncing');
-        pushImportedEntries(
-          user.uid,
-          importedEntries,
-          'replace',
-          currentIds,
-          importedTariffs ? { ...DEFAULT_TARIFFS, ...importedTariffs } : undefined
-        )
+        const promises: Promise<void>[] = [
+          pushImportedEntries(
+            user.uid,
+            importedEntries,
+            'replace',
+            currentIds,
+            importedTariffs
+              ? { ...DEFAULT_TARIFFS, ...importedTariffs }
+              : undefined
+          ),
+        ];
+        if (Array.isArray(importedPreorders)) {
+          promises.push(
+            pushImportedPreorders(
+              user.uid,
+              importedPreorders,
+              'replace',
+              currentPreorderIds
+            )
+          );
+        }
+        Promise.all(promises)
           .then(() => setSyncStatus('synced'))
           .catch(() => setSyncStatus('error'));
       }
-      setToastMessage(
+      showToast(
         tr(
           language,
           `Восстановлено записей: ${importedEntries.length}`,
@@ -440,22 +734,46 @@ export default function App() {
     const existingIds = new Set(currentIds);
     const newOnes = importedEntries.filter((e) => !existingIds.has(e.id));
     setIncomeEntries((prev) => [...newOnes, ...prev]);
+
+    const existingPreorderIds = new Set(currentPreorderIds);
+    const newPreorders = Array.isArray(importedPreorders)
+      ? importedPreorders.filter((p) => !existingPreorderIds.has(p.id))
+      : [];
+    if (newPreorders.length > 0) {
+      setPreorders((prev) => sortPreorders([...prev, ...newPreorders]));
+    }
+
     if (importedTariffs) {
       setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
     }
     if (user) {
       setSyncStatus('syncing');
-      pushImportedEntries(
-        user.uid,
-        newOnes,
-        'merge',
-        currentIds,
-        importedTariffs ? { ...DEFAULT_TARIFFS, ...importedTariffs } : undefined
-      )
+      const promises: Promise<void>[] = [
+        pushImportedEntries(
+          user.uid,
+          newOnes,
+          'merge',
+          currentIds,
+          importedTariffs
+            ? { ...DEFAULT_TARIFFS, ...importedTariffs }
+            : undefined
+        ),
+      ];
+      if (newPreorders.length > 0) {
+        promises.push(
+          pushImportedPreorders(
+            user.uid,
+            newPreorders,
+            'merge',
+            currentPreorderIds
+          )
+        );
+      }
+      Promise.all(promises)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
-    setToastMessage(
+    showToast(
       tr(
         language,
         'Данные из копии добавлены',
@@ -466,290 +784,423 @@ export default function App() {
 
   return (
     <ErrorBoundary lang={language}>
-    <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
-      <SplashScreen lang={language} />
-      <OfflineIndicator lang={language} />
+      <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
+        <SplashScreen lang={language} />
+        <OfflineIndicator lang={language} />
 
-      {/* Branded Graphite-Black & Yellow Industrial Header */}
-      <header className="bg-[#0F172A] text-white">
-        <div className="mx-auto flex min-h-[64px] max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <img
-              src="/pwa-192x192.png"
-              alt="Тяжёлый случай"
-              className="h-10 w-10 shrink-0 rounded-xl object-cover border border-[#FACC15]/60 bg-[#13120e] shadow-xs"
-            />
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight leading-none truncate">
-                {language === 'ro' ? (
-                  <>
-                    <span className="text-white">Calcul</span>{' '}
-                    <span className="text-[#FACC15]">Greu</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-white">Тяжёлый</span>{' '}
-                    <span className="text-[#FACC15]">подсчёт</span>
-                  </>
+        {/* Branded Graphite-Black & Yellow Industrial Header */}
+        <header className="bg-[#0F172A] text-white">
+          <div className="mx-auto flex min-h-[64px] max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <img
+                src="/pwa-192x192.png"
+                alt="Тяжёлый случай"
+                className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl object-cover border border-[#FACC15]/60 bg-[#13120e] shadow-xs"
+              />
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-xl font-extrabold tracking-tight leading-none">
+                  {language === 'ro' ? (
+                    <>
+                      <span className="text-white">Calcul</span>{' '}
+                      <span className="text-[#FACC15]">Greu</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-white">Тяжёлый</span>{' '}
+                      <span className="text-[#FACC15]">подсчёт</span>
+                    </>
+                  )}
+                </h1>
+                <p className="mt-1 text-[10px] sm:text-[11px] font-medium text-slate-400 leading-tight whitespace-normal">
+                  {tr(
+                    language,
+                    'Тяжёлый случай • Калькулятор грузчиков',
+                    'Caz Greu • Calculator hamali'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Desktop Tab Switcher */}
+            <nav
+              aria-label={tr(
+                language,
+                'Основные разделы',
+                'Secțiuni principale'
+              )}
+              className="hidden lg:flex items-center gap-5"
+            >
+              <button
+                type="button"
+                onClick={() => setActiveTab('calculator')}
+                className={`min-h-[44px] inline-flex items-center gap-2 border-b-2 px-1 text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'calculator'
+                    ? 'border-[#FACC15] text-[#FACC15]'
+                    : 'border-transparent text-slate-300 hover:text-white'
+                }`}
+              >
+                <Calculator className="h-4 w-4" />
+                <span>{tr(language, 'Калькулятор', 'Calculator')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('preorders')}
+                className={`min-h-[44px] inline-flex items-center gap-2 border-b-2 px-1 text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'preorders'
+                    ? 'border-[#FACC15] text-[#FACC15]'
+                    : 'border-transparent text-slate-300 hover:text-white'
+                }`}
+              >
+                <AlarmClock className="h-4 w-4" />
+                <span>{tr(language, 'Предзаказы', 'Precomenzi')}</span>
+                {upcomingPreordersCount > 0 && (
+                  <span className="rounded-md bg-[#FACC15] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-950">
+                    {upcomingPreordersCount}
+                  </span>
                 )}
-              </h1>
-              <p className="mt-1 text-[11px] font-medium text-slate-400 leading-none truncate">
-                {tr(
-                  language,
-                  'Тяжёлый случай • Калькулятор грузчиков',
-                  'Caz Greu • Calculator hamali'
-                )}
-              </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('income')}
+                className={`min-h-[44px] inline-flex items-center gap-2 border-b-2 px-1 text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'income'
+                    ? 'border-[#FACC15] text-[#FACC15]'
+                    : 'border-transparent text-slate-300 hover:text-white'
+                }`}
+              >
+                <CalendarDays className="h-4 w-4" />
+                <span>{tr(language, 'Мой доход', 'Venitul meu')}</span>
+              </button>
+            </nav>
+
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+              <PWAInstallButton lang={language} />
+
+              {/* Compact Google Cloud Sync Button */}
+              {authReady && isCloudSyncConfigured && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (user) {
+                      setActiveTab('income');
+                    } else {
+                      void handleSignInGoogle();
+                    }
+                  }}
+                  aria-label={
+                    user
+                      ? tr(
+                          language,
+                          `Google синхронизация: ${user.email || ''}`,
+                          `Sincronizare Google: ${user.email || ''}`
+                        )
+                      : tr(
+                          language,
+                          'Войти через Google для синхронизации',
+                          'Conectare Google pentru sincronizare'
+                        )
+                  }
+                  title={
+                    user
+                      ? tr(
+                          language,
+                          `Синхронизация: ${user.email || 'Google'}`,
+                          `Sincronizat: ${user.email || 'Google'}`
+                        )
+                      : tr(
+                          language,
+                          'Войти через Google',
+                          'Conectare cu Google'
+                        )
+                  }
+                  className={`inline-flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl border transition-colors shrink-0 ${
+                    user
+                      ? syncStatus === 'error'
+                        ? 'border-red-400/50 bg-red-500/20 text-red-300'
+                        : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                      : 'border-white/15 bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white'
+                  }`}
+                >
+                  {user ? (
+                    <Cloud className="h-4 w-4 sm:h-5 sm:w-5" />
+                  ) : (
+                    <CloudOff className="h-4 w-4 sm:h-5 sm:w-5" />
+                  )}
+                </button>
+              )}
+
+              {/* Compact RU | RO Language Switcher */}
+              <div
+                role="group"
+                aria-label={tr(language, 'Язык интерфейса', 'Limba interfeței')}
+                className="inline-flex items-center rounded-xl border border-white/15 bg-white/10 p-0.5 shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => setLanguage('ru')}
+                  aria-pressed={language === 'ru'}
+                  className={`min-h-[32px] sm:min-h-[38px] px-1.5 sm:px-2.5 rounded-[9px] text-[11px] sm:text-xs font-extrabold tracking-wide transition-colors ${
+                    language === 'ru'
+                      ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  RU
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLanguage('ro')}
+                  aria-pressed={language === 'ro'}
+                  className={`min-h-[32px] sm:min-h-[38px] px-1.5 sm:px-2.5 rounded-[9px] text-[11px] sm:text-xs font-extrabold tracking-wide transition-colors ${
+                    language === 'ro'
+                      ? 'bg-[#FACC15] text-slate-950 shadow-xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  RO
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                aria-label={tr(language, 'Настройки тарифов', 'Setări tarife')}
+                title={tr(language, 'Настройки тарифов', 'Setări tarife')}
+                className="inline-flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 shrink-0"
+              >
+                <Settings className="h-4 w-4 sm:h-5 sm:w-5 text-white" />
+              </button>
             </div>
           </div>
 
-          {/* Desktop Tab Switcher */}
-          <nav
-            aria-label={tr(language, 'Основные разделы', 'Secțiuni principale')}
-            className="hidden lg:flex items-center gap-6"
+          {/* Diagonal black-and-yellow hazard stripe */}
+          <div className="h-1 w-full hazard-stripe" aria-hidden="true" />
+        </header>
+
+        {/* Active In-App Preorder Alarm Banner */}
+        {activeAlarmPreorder && (
+          <div
+            role="alert"
+            className="bg-[#FACC15] text-slate-950 border-b-2 border-slate-900 px-3 py-2.5 sm:px-6"
           >
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-[#FACC15] animate-pulse">
+                  <AlarmClock className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold uppercase tracking-wide">
+                    {tr(
+                      language,
+                      `Сигнал предзаказа · ${activeAlarmPreorder.alarmTime}`,
+                      `Alarmă precomandă · ${activeAlarmPreorder.alarmTime}`
+                    )}
+                  </div>
+                  <div className="text-sm font-bold truncate">
+                    {formatPreorderAlarmLabel(activeAlarmPreorder)}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSendPreorderToCalculator(activeAlarmPreorder);
+                    setActiveAlarmPreorder(null);
+                  }}
+                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-[#FACC15] hover:bg-slate-800"
+                >
+                  {tr(language, 'В калькулятор', 'În calculator')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveAlarmPreorder(null)}
+                  aria-label={tr(
+                    language,
+                    'Отключить сигнал',
+                    'Oprește alarma'
+                  )}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-900/30 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-900 hover:bg-white"
+                >
+                  <BellOff className="h-3.5 w-3.5" />
+                  <span>{tr(language, 'Ок', 'OK')}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Main Content */}
+        <main className="flex-1">
+          {activeTab === 'calculator' ? (
+            <CalculatorView
+              lang={language}
+              state={calcState}
+              calc={calc}
+              tariffs={tariffs}
+              onChange={setCalcState}
+              onReset={handleResetCalculator}
+              onOpenEstimate={handleOpenEstimate}
+              onSaveToIncome={handleSaveToIncome}
+              isSavingIncome={isSavingIncome}
+              justSavedIncome={justSavedIncome}
+              onNotify={(msg) => showToast(msg)}
+            />
+          ) : activeTab === 'preorders' ? (
+            <PreordersView
+              lang={language}
+              preorders={preorders}
+              onSavePreorder={handleSavePreorder}
+              onDeletePreorder={handleDeletePreorder}
+              onSendToCalculator={handleSendPreorderToCalculator}
+              onNotify={(msg) => showToast(msg)}
+            />
+          ) : (
+            <IncomeDiaryView
+              lang={language}
+              entries={incomeEntries}
+              preorders={preorders}
+              tariffs={tariffs}
+              user={user}
+              authReady={authReady}
+              authError={authError}
+              syncStatus={syncStatus}
+              newEntriesSinceBackup={newEntriesSinceBackup}
+              backupSnoozeAt={backupSnoozeAt}
+              onBackupCompleted={handleBackupCompleted}
+              onSnoozeBackupReminder={handleSnoozeBackupReminder}
+              onSignInGoogle={handleSignInGoogle}
+              onSignOutGoogle={handleSignOutGoogle}
+              onManualSync={handleManualSync}
+              onAddEntry={handleAddManualEntry}
+              onUpdateEntry={handleUpdateEntry}
+              onDeleteEntry={handleDeleteEntry}
+              onImportBackup={handleImportBackup}
+              onNotify={(msg) => showToast(msg)}
+            />
+          )}
+        </main>
+
+        {/* Mobile Bottom Navigation (3 tabs) */}
+        <nav
+          aria-label={tr(language, 'Нижняя навигация', 'Navigare inferioară')}
+          className="fixed bottom-0 left-0 right-0 z-40 h-[58px] border-t border-slate-200 bg-white lg:hidden pb-safe"
+        >
+          <div className="mx-auto grid h-full max-w-xl grid-cols-3">
             <button
               type="button"
               onClick={() => setActiveTab('calculator')}
-              className={`min-h-[44px] inline-flex items-center gap-2 border-b-2 px-1 text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
                 activeTab === 'calculator'
-                  ? 'border-[#FACC15] text-[#FACC15]'
-                  : 'border-transparent text-slate-300 hover:text-white'
+                  ? 'text-slate-900 font-bold'
+                  : 'text-slate-500 font-medium'
               }`}
             >
-              <Calculator className="h-4 w-4" />
-              <span>{tr(language, 'Калькулятор', 'Calculator')}</span>
+              <Calculator
+                className={`h-5 w-5 ${
+                  activeTab === 'calculator'
+                    ? 'text-amber-600'
+                    : 'text-slate-400'
+                }`}
+              />
+              <span className="text-[11px] leading-none">
+                {tr(language, 'Калькулятор', 'Calculator')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('preorders')}
+              className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                activeTab === 'preorders'
+                  ? 'text-slate-900 font-bold'
+                  : 'text-slate-500 font-medium'
+              }`}
+            >
+              <div className="relative">
+                <AlarmClock
+                  className={`h-5 w-5 ${
+                    activeTab === 'preorders'
+                      ? 'text-amber-600'
+                      : 'text-slate-400'
+                  }`}
+                />
+                {upcomingPreordersCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] rounded-md bg-[#FACC15] px-1 text-center font-mono text-[9px] font-extrabold leading-[14px] text-slate-950 border border-slate-900/20">
+                    {upcomingPreordersCount}
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] leading-none">
+                {tr(language, 'Предзаказы', 'Precomenzi')}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('income')}
-              className={`min-h-[44px] inline-flex items-center gap-2 border-b-2 px-1 text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
                 activeTab === 'income'
-                  ? 'border-[#FACC15] text-[#FACC15]'
-                  : 'border-transparent text-slate-300 hover:text-white'
+                  ? 'text-slate-900 font-bold'
+                  : 'text-slate-500 font-medium'
               }`}
             >
-              <CalendarDays className="h-4 w-4" />
-              <span>{tr(language, 'Мой доход', 'Venitul meu')}</span>
-            </button>
-          </nav>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <PWAInstallButton lang={language} />
-
-            {/* Compact Google Cloud Sync Button */}
-            {authReady && isCloudSyncConfigured && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (user) {
-                    setActiveTab('income');
-                  } else {
-                    void handleSignInGoogle();
-                  }
-                }}
-                aria-label={
-                  user
-                    ? tr(
-                        language,
-                        `Google синхронизация: ${user.email || ''}`,
-                        `Sincronizare Google: ${user.email || ''}`
-                      )
-                    : tr(
-                        language,
-                        'Войти через Google для синхронизации',
-                        'Conectare Google pentru sincronizare'
-                      )
-                }
-                title={
-                  user
-                    ? tr(
-                        language,
-                        `Синхронизация: ${user.email || 'Google'}`,
-                        `Sincronizat: ${user.email || 'Google'}`
-                      )
-                    : tr(
-                        language,
-                        'Войти через Google',
-                        'Conectare cu Google'
-                      )
-                }
-                className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition-colors shrink-0 ${
-                  user
-                    ? syncStatus === 'error'
-                      ? 'border-red-400/50 bg-red-500/20 text-red-300'
-                      : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
-                    : 'border-white/15 bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white'
+              <CalendarDays
+                className={`h-5 w-5 ${
+                  activeTab === 'income' ? 'text-amber-600' : 'text-slate-400'
                 }`}
-              >
-                {user ? (
-                  <Cloud className="h-5 w-5" />
-                ) : (
-                  <CloudOff className="h-5 w-5" />
-                )}
-              </button>
-            )}
-
-            {/* Compact RU | RO Language Switcher */}
-            <div
-              role="group"
-              aria-label={tr(language, 'Язык интерфейса', 'Limba interfeței')}
-              className="inline-flex items-center rounded-xl border border-white/15 bg-white/10 p-0.5 shrink-0"
-            >
-              <button
-                type="button"
-                onClick={() => setLanguage('ru')}
-                aria-pressed={language === 'ru'}
-                className={`min-h-[38px] px-2 sm:px-2.5 rounded-[10px] text-[11px] sm:text-xs font-extrabold tracking-wide transition-colors ${
-                  language === 'ru'
-                    ? 'bg-[#FACC15] text-slate-950 shadow-xs'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                RU
-              </button>
-              <button
-                type="button"
-                onClick={() => setLanguage('ro')}
-                aria-pressed={language === 'ro'}
-                className={`min-h-[38px] px-2 sm:px-2.5 rounded-[10px] text-[11px] sm:text-xs font-extrabold tracking-wide transition-colors ${
-                  language === 'ro'
-                    ? 'bg-[#FACC15] text-slate-950 shadow-xs'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                RO
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              aria-label={tr(language, 'Настройки тарифов', 'Setări tarife')}
-              title={tr(language, 'Настройки тарифов', 'Setări tarife')}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 shrink-0"
-            >
-              <Settings className="h-5 w-5 text-white" />
+              />
+              <span className="text-[11px] leading-none">
+                {tr(language, 'Мой доход', 'Venitul meu')}
+              </span>
             </button>
           </div>
-        </div>
+        </nav>
 
-        {/* Diagonal black-and-yellow hazard stripe */}
-        <div className="h-1 w-full hazard-stripe" aria-hidden="true" />
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1">
-        {activeTab === 'calculator' ? (
-          <CalculatorView
-            lang={language}
-            state={calcState}
-            calc={calc}
-            tariffs={tariffs}
-            onChange={setCalcState}
-            onReset={handleResetCalculator}
-            onOpenEstimate={handleOpenEstimate}
-            onSaveToIncome={handleSaveToIncome}
-          />
-        ) : (
-          <IncomeDiaryView
-            lang={language}
-            entries={incomeEntries}
-            tariffs={tariffs}
-            user={user}
-            authReady={authReady}
-            authError={authError}
-            syncStatus={syncStatus}
-            onSignInGoogle={handleSignInGoogle}
-            onSignOutGoogle={handleSignOutGoogle}
-            onManualSync={handleManualSync}
-            onAddEntry={handleAddManualEntry}
-            onUpdateEntry={handleUpdateEntry}
-            onDeleteEntry={handleDeleteEntry}
-            onImportBackup={handleImportBackup}
-            onNotify={(msg) => setToastMessage(msg)}
-          />
+        {/* Toast Notification with Optional Undo */}
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed top-16 left-1/2 z-50 -translate-x-1/2 flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xl max-w-[94vw]"
+          >
+            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span className="truncate">{toast.message}</span>
+            {toast.undoEntryId && (
+              <button
+                type="button"
+                onClick={() => handleUndoSavedEntry(toast.undoEntryId!)}
+                className="shrink-0 rounded-lg bg-[#FACC15] px-2.5 py-1 text-xs font-extrabold text-slate-950 hover:bg-yellow-300"
+              >
+                {tr(language, 'Отменить', 'Anulează')}
+              </button>
+            )}
+          </div>
         )}
-      </main>
 
-      {/* Mobile Bottom Navigation (2 tabs) */}
-      <nav
-        aria-label={tr(language, 'Нижняя навигация', 'Navigare inferioară')}
-        className="fixed bottom-0 left-0 right-0 z-40 h-[56px] border-t border-slate-200 bg-white lg:hidden pb-safe"
-      >
-        <div className="mx-auto grid h-full max-w-xl grid-cols-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('calculator')}
-            className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
-              activeTab === 'calculator'
-                ? 'text-slate-900 font-bold'
-                : 'text-slate-500 font-medium'
-            }`}
-          >
-            <Calculator
-              className={`h-5 w-5 ${
-                activeTab === 'calculator' ? 'text-amber-600' : 'text-slate-400'
-              }`}
-            />
-            <span className="text-[11px] leading-none">
-              {tr(language, 'Калькулятор', 'Calculator')}
-            </span>
-          </button>
+        {/* Modals */}
+        <TariffSettingsModal
+          lang={language}
+          isOpen={isSettingsOpen}
+          tariffs={tariffs}
+          onClose={() => setIsSettingsOpen(false)}
+          onSave={handleSaveTariffs}
+        />
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('income')}
-            className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
-              activeTab === 'income'
-                ? 'text-slate-900 font-bold'
-                : 'text-slate-500 font-medium'
-            }`}
-          >
-            <CalendarDays
-              className={`h-5 w-5 ${
-                activeTab === 'income' ? 'text-amber-600' : 'text-slate-400'
-              }`}
-            />
-            <span className="text-[11px] leading-none">
-              {tr(language, 'Мой доход', 'Venitul meu')}
-            </span>
-          </button>
-        </div>
-      </nav>
-
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed top-16 left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs sm:text-sm font-semibold text-white shadow-xl max-w-[92vw]"
-        >
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span className="truncate">{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Modals */}
-      <TariffSettingsModal
-        lang={language}
-        isOpen={isSettingsOpen}
-        tariffs={tariffs}
-        onClose={() => setIsSettingsOpen(false)}
-        onSave={handleSaveTariffs}
-      />
-
-      <EstimateModal
-        lang={language}
-        isOpen={estimateModal.isOpen}
-        estimateText={estimateModal.text}
-        initialCopied={estimateModal.copied}
-        onClose={() =>
-          setEstimateModal((prev) => ({ ...prev, isOpen: false }))
-        }
-      />
-    </div>
+        <EstimateModal
+          lang={language}
+          isOpen={estimateModal.isOpen}
+          estimateText={estimateModal.text}
+          initialCopied={estimateModal.copied}
+          onClose={() =>
+            setEstimateModal((prev) => ({ ...prev, isOpen: false }))
+          }
+          onNotify={(msg) => showToast(msg)}
+        />
+      </div>
     </ErrorBoundary>
   );
 }
+

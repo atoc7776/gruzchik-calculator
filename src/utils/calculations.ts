@@ -35,10 +35,17 @@ export function createInitialCalculatorState(
   return {
     selectedDate: getTodayLocalISO(),
 
+    // Block 1: Hourly & walk-up
     hourlyEnabled: true,
     hourlyLoadersCount: 2,
     hours: 1,
     minutes: 0,
+    hourlyIndividualEnabled: false,
+    hourlyMemberDurations: [
+      { hours: 1, minutes: 0 },
+      { hours: 1, minutes: 0 },
+    ],
+    hourlyMyMemberIndex: 0,
     walkUpEnabled: false,
     walkUpFloor: 6,
     walkUpHours: 1,
@@ -182,43 +189,134 @@ export function calculateOrder(
   let walkUpTotal = 0;
   let hourlyTotal = 0;
   let hourlyPerLoader = 0;
+  let hourlyMemberTotals: number[] = [];
+  let hourlyMemberBilledMinutes: number[] = [];
+  let hourlyMyShareExact = 0;
 
-  if (state.hourlyEnabled && rawTotalMinutes > 0) {
-    const extraMinutes = Math.max(0, rawTotalMinutes - 60);
-    quarters = Math.ceil(extraMinutes / 15);
-    subsequentMinutes = quarters * 15;
-    billedMinutes = 60 + subsequentMinutes;
+  const isIndividualHourly = Boolean(state.hourlyIndividualEnabled);
 
-    const firstHourPerLoader = tariffs.firstHourRate;
-    const subsequentPerLoader = quarters * quarterRate;
+  if (state.hourlyEnabled) {
+    if (isIndividualHourly) {
+      paidFloors = state.walkUpEnabled ? Math.max(0, state.walkUpFloor - 5) : 0;
+      const manualWalkUpRaw = Math.max(
+        0,
+        state.walkUpHours * 60 + state.walkUpMinutes
+      );
+      const manualWalkUpRounded = Math.ceil(manualWalkUpRaw / 15) * 15;
 
-    firstHourTotal = Math.round(firstHourPerLoader * hourlyLoaders);
-    subsequentTotal = Math.round(subsequentPerLoader * hourlyLoaders);
+      let firstExactSum = 0;
+      let subExactSum = 0;
+      let walkUpExactSum = 0;
+      const memberExactTotals: number[] = [];
+      let maxRaw = 0;
+      let maxBilled = 0;
+      let maxWalkUpBilled = 0;
 
-    if (state.walkUpEnabled) {
-      if (state.walkUpSynced) {
-        walkUpRawMinutes = billedMinutes;
-        walkUpBilledMinutes = billedMinutes;
-      } else {
-        walkUpRawMinutes = Math.max(
-          0,
-          state.walkUpHours * 60 + state.walkUpMinutes
-        );
-        const roundedWalkUp = Math.ceil(walkUpRawMinutes / 15) * 15;
-        walkUpBilledMinutes = Math.min(billedMinutes, roundedWalkUp);
+      for (let i = 0; i < hourlyLoaders; i++) {
+        const dur = state.hourlyMemberDurations?.[i];
+        const mHours = dur ? Math.max(0, Math.min(24, dur.hours || 0)) : state.hours;
+        const mMins = dur ? Math.max(0, Math.min(59, dur.minutes || 0)) : state.minutes;
+        const mRaw = Math.max(0, mHours * 60 + mMins);
+        if (mRaw > maxRaw) maxRaw = mRaw;
+
+        if (mRaw <= 0) {
+          hourlyMemberTotals.push(0);
+          hourlyMemberBilledMinutes.push(0);
+          memberExactTotals.push(0);
+          continue;
+        }
+
+        const extraM = Math.max(0, mRaw - 60);
+        const qM = Math.ceil(extraM / 15);
+        const billedM = 60 + qM * 15;
+        if (billedM > maxBilled) maxBilled = billedM;
+
+        const firstM = tariffs.firstHourRate;
+        const subM = qM * quarterRate;
+
+        let wuBilledM = 0;
+        let wuM = 0;
+        if (state.walkUpEnabled) {
+          wuBilledM = state.walkUpSynced
+            ? billedM
+            : Math.min(billedM, manualWalkUpRounded);
+          if (wuBilledM > maxWalkUpBilled) maxWalkUpBilled = wuBilledM;
+          wuM = paidFloors * tariffs.extraFloorRate * (wuBilledM / 60);
+        }
+
+        const totalMExact = firstM + subM + wuM;
+        firstExactSum += firstM;
+        subExactSum += subM;
+        walkUpExactSum += wuM;
+        memberExactTotals.push(totalMExact);
+        hourlyMemberTotals.push(Math.round(totalMExact));
+        hourlyMemberBilledMinutes.push(billedM);
       }
 
-      elevatorMinutes = Math.max(0, billedMinutes - walkUpBilledMinutes);
-      paidFloors = Math.max(0, state.walkUpFloor - 5);
-      const walkUpPerLoader =
-        paidFloors * tariffs.extraFloorRate * (walkUpBilledMinutes / 60);
-      walkUpTotal = Math.round(walkUpPerLoader * hourlyLoaders);
-    } else {
-      elevatorMinutes = billedMinutes;
-    }
+      firstHourTotal = Math.round(firstExactSum);
+      subsequentTotal = Math.round(subExactSum);
+      walkUpTotal = Math.round(walkUpExactSum);
+      hourlyTotal = firstHourTotal + subsequentTotal + walkUpTotal;
 
-    hourlyTotal = firstHourTotal + subsequentTotal + walkUpTotal;
-    hourlyPerLoader = Math.round(hourlyTotal / hourlyLoaders);
+      billedMinutes = maxBilled;
+      subsequentMinutes = Math.max(0, billedMinutes - 60);
+      quarters = Math.ceil(subsequentMinutes / 15);
+      walkUpRawMinutes = state.walkUpEnabled
+        ? state.walkUpSynced
+          ? maxRaw
+          : manualWalkUpRaw
+        : 0;
+      walkUpBilledMinutes = maxWalkUpBilled;
+      elevatorMinutes = Math.max(0, billedMinutes - walkUpBilledMinutes);
+
+      const safeMyIdx = Math.min(
+        hourlyLoaders - 1,
+        Math.max(0, Math.floor(state.hourlyMyMemberIndex || 0))
+      );
+      hourlyMyShareExact = memberExactTotals[safeMyIdx] ?? 0;
+      hourlyPerLoader = Math.round(hourlyMyShareExact);
+    } else if (rawTotalMinutes > 0) {
+      const extraMinutes = Math.max(0, rawTotalMinutes - 60);
+      quarters = Math.ceil(extraMinutes / 15);
+      subsequentMinutes = quarters * 15;
+      billedMinutes = 60 + subsequentMinutes;
+
+      const firstHourPerLoader = tariffs.firstHourRate;
+      const subsequentPerLoader = quarters * quarterRate;
+
+      firstHourTotal = Math.round(firstHourPerLoader * hourlyLoaders);
+      subsequentTotal = Math.round(subsequentPerLoader * hourlyLoaders);
+
+      if (state.walkUpEnabled) {
+        if (state.walkUpSynced) {
+          walkUpRawMinutes = billedMinutes;
+          walkUpBilledMinutes = billedMinutes;
+        } else {
+          walkUpRawMinutes = Math.max(
+            0,
+            state.walkUpHours * 60 + state.walkUpMinutes
+          );
+          const roundedWalkUp = Math.ceil(walkUpRawMinutes / 15) * 15;
+          walkUpBilledMinutes = Math.min(billedMinutes, roundedWalkUp);
+        }
+
+        elevatorMinutes = Math.max(0, billedMinutes - walkUpBilledMinutes);
+        paidFloors = Math.max(0, state.walkUpFloor - 5);
+        const walkUpPerLoader =
+          paidFloors * tariffs.extraFloorRate * (walkUpBilledMinutes / 60);
+        walkUpTotal = Math.round(walkUpPerLoader * hourlyLoaders);
+      } else {
+        elevatorMinutes = billedMinutes;
+      }
+
+      hourlyTotal = firstHourTotal + subsequentTotal + walkUpTotal;
+      hourlyPerLoader = Math.round(hourlyTotal / hourlyLoaders);
+      hourlyMyShareExact = hourlyTotal / hourlyLoaders;
+      hourlyMemberTotals = new Array<number>(hourlyLoaders).fill(hourlyPerLoader);
+      hourlyMemberBilledMinutes = new Array<number>(hourlyLoaders).fill(
+        billedMinutes
+      );
+    }
   }
 
   // Block 2: Building materials & debris
@@ -332,7 +430,7 @@ export function calculateOrder(
 
   // Personal share calculation
   const baseWorksShareExact =
-    ((hourlyTotal > 0 ? hourlyTotal / hourlyLoaders : 0) +
+    ((hourlyTotal > 0 ? hourlyMyShareExact : 0) +
       (materialsTotal > 0 ? materialsTotal / materialsLoaders : 0) +
       (roofingRollsTotal > 0 ? roofingRollsTotal / roofingLoaders : 0) +
       (pianoTotal + heavyItemsTotal > 0
@@ -396,6 +494,9 @@ export function calculateOrder(
     walkUpTotal,
     hourlyTotal,
     hourlyPerLoader,
+    hourlyMemberTotals,
+    hourlyMemberBilledMinutes,
+    hourlyMyShareExact,
 
     bags30Total,
     bags40Total,
@@ -452,72 +553,162 @@ export function formatEstimateText(
 
   // 1. Почасовая работа / Lucru pe oră
   if (calc.hourlyTotal > 0) {
-    const rawStr = formatDuration(calc.rawTotalMinutes, lang);
-    const billedStr = formatDuration(calc.billedMinutes, lang);
-    const timeHeader =
-      calc.rawTotalMinutes !== calc.billedMinutes && calc.rawTotalMinutes > 60
-        ? tr(
-            lang,
-            `${rawStr}, к оплате ${billedStr}`,
-            `${rawStr}, de achitat ${billedStr}`
-          )
-        : billedStr;
-
-    const lines: string[] = [
-      tr(
-        lang,
-        `   • 1-й час (минималка): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`,
-        `   • Prima oră (tarif minim): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`
-      ),
-    ];
-
-    if (calc.subsequentMinutes > 0) {
-      const subPerLoader = calc.subsequentTotal / state.hourlyLoadersCount;
-      lines.push(
-        tr(
-          lang,
-          `   • Последующее время (${formatDuration(calc.subsequentMinutes, lang)}, тариф ${formatMoney(tariffs.subsequentHourRate)} ${cur}/ч): ${formatMoney(subPerLoader)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.subsequentTotal)} ${cur}`,
-          `   • Timp ulterior (${formatDuration(calc.subsequentMinutes, lang)}, tarif ${formatMoney(tariffs.subsequentHourRate)} ${cur}/h): ${formatMoney(subPerLoader)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.subsequentTotal)} ${cur}`
-        )
+    if (state.hourlyIndividualEnabled) {
+      const loaders = Math.max(1, state.hourlyLoadersCount);
+      const lines: string[] = [];
+      const paidFloors = state.walkUpEnabled
+        ? Math.max(0, state.walkUpFloor - 5)
+        : 0;
+      const manualWuRaw = Math.max(
+        0,
+        state.walkUpHours * 60 + state.walkUpMinutes
       );
-    }
+      const manualWuRounded = Math.ceil(manualWuRaw / 15) * 15;
 
-    if (calc.walkUpTotal > 0) {
-      const walkTimeStr = formatDuration(calc.walkUpBilledMinutes, lang);
-      if (calc.elevatorMinutes > 0) {
-        lines.push(
-          tr(
-            lang,
-            `   • Условия работы: ${formatDuration(calc.elevatorMinutes, lang)} на лифте + ${walkTimeStr} пешком на ${state.walkUpFloor}-й этаж`,
-            `   • Condiții de lucru: ${formatDuration(calc.elevatorMinutes, lang)} cu liftul + ${walkTimeStr} pe jos până la etajul ${state.walkUpFloor}`
-          )
+      for (let i = 0; i < loaders; i++) {
+        const dur = state.hourlyMemberDurations?.[i];
+        const mRaw = dur
+          ? Math.max(0, (dur.hours || 0) * 60 + (dur.minutes || 0))
+          : Math.max(0, state.hours * 60 + state.minutes);
+        if (mRaw <= 0) continue;
+
+        const billedM = calc.hourlyMemberBilledMinutes[i] ?? 60;
+        const subM = Math.max(0, billedM - 60);
+        const rawStr = formatDuration(mRaw, lang);
+        const billedStr = formatDuration(billedM, lang);
+        const timePart =
+          mRaw !== billedM && mRaw > 60
+            ? tr(
+                lang,
+                `${rawStr} (к оплате ${billedStr})`,
+                `${rawStr} (de achitat ${billedStr})`
+              )
+            : billedStr;
+
+        const subAmt = Math.round(
+          (subM / 15) * (tariffs.subsequentHourRate / 4)
         );
-      } else {
+        let wuAmt = 0;
+        if (state.walkUpEnabled && paidFloors > 0) {
+          const wuBilled = state.walkUpSynced
+            ? billedM
+            : Math.min(billedM, manualWuRounded);
+          wuAmt = Math.round(
+            paidFloors * tariffs.extraFloorRate * (wuBilled / 60)
+          );
+        }
+        const memberSum = tariffs.firstHourRate + subAmt + wuAmt;
+        const extraPieces: string[] = [
+          tr(
+            lang,
+            `1-й ч ${formatMoney(tariffs.firstHourRate)} ${cur}`,
+            `prima h ${formatMoney(tariffs.firstHourRate)} ${cur}`
+          ),
+        ];
+        if (subAmt > 0) {
+          extraPieces.push(
+            tr(
+              lang,
+              `далее ${formatDuration(subM, lang)} (${formatMoney(subAmt)} ${cur})`,
+              `ulterior ${formatDuration(subM, lang)} (${formatMoney(subAmt)} ${cur})`
+            )
+          );
+        }
+        if (wuAmt > 0) {
+          extraPieces.push(
+            tr(
+              lang,
+              `пешком ${state.walkUpFloor} эт. (+${formatMoney(wuAmt)} ${cur})`,
+              `pe jos et. ${state.walkUpFloor} (+${formatMoney(wuAmt)} ${cur})`
+            )
+          );
+        }
+
         lines.push(
           tr(
             lang,
-            `   • Условия работы: ${walkTimeStr} пешком без лифта на ${state.walkUpFloor}-й этаж`,
-            `   • Condiții de lucru: ${walkTimeStr} pe jos fără lift până la etajul ${state.walkUpFloor}`
+            `   • Грузчик №${i + 1} (${timePart}): ${extraPieces.join(' + ')} = ${formatMoney(memberSum)} ${cur}`,
+            `   • Hamal №${i + 1} (${timePart}): ${extraPieces.join(' + ')} = ${formatMoney(memberSum)} ${cur}`
           )
         );
       }
-      lines.push(
+
+      sections.push({
+        title: tr(
+          lang,
+          `Почасовая работа (${state.hourlyLoadersCount} ${loaderUnit}, разное время):`,
+          `Lucru pe oră (${state.hourlyLoadersCount} ${loaderUnit}, timp individual):`
+        ),
+        lines,
+      });
+    } else {
+      const rawStr = formatDuration(calc.rawTotalMinutes, lang);
+      const billedStr = formatDuration(calc.billedMinutes, lang);
+      const timeHeader =
+        calc.rawTotalMinutes !== calc.billedMinutes && calc.rawTotalMinutes > 60
+          ? tr(
+              lang,
+              `${rawStr}, к оплате ${billedStr}`,
+              `${rawStr}, de achitat ${billedStr}`
+            )
+          : billedStr;
+
+      const lines: string[] = [
         tr(
           lang,
-          `   • Доплата за этажность без лифта (${state.walkUpFloor} ${floorUnit}, ${walkTimeStr} пешком): ${formatMoney(calc.walkUpTotal)} ${cur}`,
-          `   • Adaos pentru etaje fără lift (${state.walkUpFloor} ${floorUnit}, ${walkTimeStr} pe jos): ${formatMoney(calc.walkUpTotal)} ${cur}`
-        )
-      );
-    }
+          `   • 1-й час (минималка): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`,
+          `   • Prima oră (tarif minim): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`
+        ),
+      ];
 
-    sections.push({
-      title: tr(
-        lang,
-        `Почасовая работа (${state.hourlyLoadersCount} ${loaderUnit}, время: ${timeHeader}):`,
-        `Lucru pe oră (${state.hourlyLoadersCount} ${loaderUnit}, timp: ${timeHeader}):`
-      ),
-      lines,
-    });
+      if (calc.subsequentMinutes > 0) {
+        const subPerLoader = calc.subsequentTotal / state.hourlyLoadersCount;
+        lines.push(
+          tr(
+            lang,
+            `   • Последующее время (${formatDuration(calc.subsequentMinutes, lang)}, тариф ${formatMoney(tariffs.subsequentHourRate)} ${cur}/ч): ${formatMoney(subPerLoader)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.subsequentTotal)} ${cur}`,
+            `   • Timp ulterior (${formatDuration(calc.subsequentMinutes, lang)}, tarif ${formatMoney(tariffs.subsequentHourRate)} ${cur}/h): ${formatMoney(subPerLoader)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.subsequentTotal)} ${cur}`
+          )
+        );
+      }
+
+      if (calc.walkUpTotal > 0) {
+        const walkTimeStr = formatDuration(calc.walkUpBilledMinutes, lang);
+        if (calc.elevatorMinutes > 0) {
+          lines.push(
+            tr(
+              lang,
+              `   • Условия работы: ${formatDuration(calc.elevatorMinutes, lang)} на лифте + ${walkTimeStr} пешком на ${state.walkUpFloor}-й этаж`,
+              `   • Condiții de lucru: ${formatDuration(calc.elevatorMinutes, lang)} cu liftul + ${walkTimeStr} pe jos până la etajul ${state.walkUpFloor}`
+            )
+          );
+        } else {
+          lines.push(
+            tr(
+              lang,
+              `   • Условия работы: ${walkTimeStr} пешком без лифта на ${state.walkUpFloor}-й этаж`,
+              `   • Condiții de lucru: ${walkTimeStr} pe jos fără lift până la etajul ${state.walkUpFloor}`
+            )
+          );
+        }
+        lines.push(
+          tr(
+            lang,
+            `   • Доплата за этажность без лифта (${state.walkUpFloor} ${floorUnit}, ${walkTimeStr} пешком): ${formatMoney(calc.walkUpTotal)} ${cur}`,
+            `   • Adaos pentru etaje fără lift (${state.walkUpFloor} ${floorUnit}, ${walkTimeStr} pe jos): ${formatMoney(calc.walkUpTotal)} ${cur}`
+          )
+        );
+      }
+
+      sections.push({
+        title: tr(
+          lang,
+          `Почасовая работа (${state.hourlyLoadersCount} ${loaderUnit}, время: ${timeHeader}):`,
+          `Lucru pe oră (${state.hourlyLoadersCount} ${loaderUnit}, timp: ${timeHeader}):`
+        ),
+        lines,
+      });
+    }
   }
 
   // 2. Стройматериалы и вынос мусора / Materiale de construcție și evacuare moloz
@@ -689,13 +880,31 @@ export function buildOrderSummaryLabel(
   const rollUnit = tr(lang, 'рул.', 'rol.');
   const parts: string[] = [];
   if (calc.hourlyTotal > 0) {
-    parts.push(
-      tr(
-        lang,
-        `Почасовая (${formatDuration(calc.rawTotalMinutes, lang)}, ${state.hourlyLoadersCount} ${personUnit})`,
-        `Lucru pe oră (${formatDuration(calc.rawTotalMinutes, lang)}, ${state.hourlyLoadersCount} ${personUnit})`
-      )
-    );
+    if (state.hourlyIndividualEnabled) {
+      const myIdx = Math.min(
+        Math.max(0, state.hourlyLoadersCount - 1),
+        Math.max(0, state.hourlyMyMemberIndex || 0)
+      );
+      const myDur = state.hourlyMemberDurations?.[myIdx];
+      const myMins = myDur
+        ? Math.max(0, myDur.hours * 60 + myDur.minutes)
+        : calc.rawTotalMinutes;
+      parts.push(
+        tr(
+          lang,
+          `Почасовая (${formatDuration(myMins, lang)}, ${state.hourlyLoadersCount} ${personUnit}, разное время)`,
+          `Lucru pe oră (${formatDuration(myMins, lang)}, ${state.hourlyLoadersCount} ${personUnit}, timp diferit)`
+        )
+      );
+    } else {
+      parts.push(
+        tr(
+          lang,
+          `Почасовая (${formatDuration(calc.rawTotalMinutes, lang)}, ${state.hourlyLoadersCount} ${personUnit})`,
+          `Lucru pe oră (${formatDuration(calc.rawTotalMinutes, lang)}, ${state.hourlyLoadersCount} ${personUnit})`
+        )
+      );
+    }
   }
   if (calc.materialsTotal > 0) {
     parts.push(
@@ -783,14 +992,36 @@ export function formatIncomeEntrySummary(
   const parts: string[] = [];
 
   if (details.workType === 'hourly') {
-    const mins = (details.hours ?? 1) * 60 + (details.minutes ?? 0);
-    parts.push(
-      tr(
-        lang,
-        `Почасовая (${formatDuration(mins, lang)}, ${loaders} ${personUnit})`,
-        `Lucru pe oră (${formatDuration(mins, lang)}, ${loaders} ${personUnit})`
-      )
-    );
+    if (
+      details.hourlyIndividualEnabled &&
+      details.hourlyMemberDurations &&
+      details.hourlyMemberDurations.length > 0
+    ) {
+      const myIdx = Math.min(
+        details.hourlyMemberDurations.length - 1,
+        Math.max(0, details.hourlyMyMemberIndex || 0)
+      );
+      const myDur = details.hourlyMemberDurations[myIdx];
+      const mins = myDur
+        ? myDur.hours * 60 + myDur.minutes
+        : (details.hours ?? 1) * 60 + (details.minutes ?? 0);
+      parts.push(
+        tr(
+          lang,
+          `Почасовая (${formatDuration(mins, lang)}, ${loaders} ${personUnit}, разное время)`,
+          `Lucru pe oră (${formatDuration(mins, lang)}, ${loaders} ${personUnit}, timp diferit)`
+        )
+      );
+    } else {
+      const mins = (details.hours ?? 1) * 60 + (details.minutes ?? 0);
+      parts.push(
+        tr(
+          lang,
+          `Почасовая (${formatDuration(mins, lang)}, ${loaders} ${personUnit})`,
+          `Lucru pe oră (${formatDuration(mins, lang)}, ${loaders} ${personUnit})`
+        )
+      );
+    }
   } else if (details.workType === 'materials') {
     parts.push(
       tr(
@@ -852,6 +1083,15 @@ export function extractPrimaryIncomeDetails(
       loadersCount: state.hourlyLoadersCount,
       hours: state.hours,
       minutes: state.minutes,
+      ...(state.hourlyIndividualEnabled
+        ? {
+            hourlyIndividualEnabled: true,
+            hourlyMemberDurations: state.hourlyMemberDurations
+              .slice(0, state.hourlyLoadersCount)
+              .map((d) => ({ hours: d.hours, minutes: d.minutes })),
+            hourlyMyMemberIndex: state.hourlyMyMemberIndex,
+          }
+        : {}),
       walkUpEnabled: state.walkUpEnabled,
       walkUpFloor: state.walkUpFloor,
       walkUpHours: state.walkUpHours,
@@ -922,6 +1162,27 @@ export function buildCalculatorStateFromDetails(
     base.hourlyLoadersCount = loaders;
     base.hours = details.hours ?? 1;
     base.minutes = details.minutes ?? 0;
+    base.hourlyIndividualEnabled = Boolean(details.hourlyIndividualEnabled);
+    if (
+      details.hourlyMemberDurations &&
+      details.hourlyMemberDurations.length > 0
+    ) {
+      base.hourlyMemberDurations = Array.from({ length: loaders }, (_, idx) => {
+        const d = details.hourlyMemberDurations?.[idx];
+        return d
+          ? { hours: d.hours ?? 1, minutes: d.minutes ?? 0 }
+          : { hours: base.hours, minutes: base.minutes };
+      });
+    } else {
+      base.hourlyMemberDurations = Array.from({ length: loaders }, () => ({
+        hours: base.hours,
+        minutes: base.minutes,
+      }));
+    }
+    base.hourlyMyMemberIndex = Math.min(
+      loaders - 1,
+      Math.max(0, details.hourlyMyMemberIndex ?? 0)
+    );
     base.walkUpEnabled = Boolean(details.walkUpEnabled);
     base.walkUpFloor = details.walkUpFloor ?? 6;
     base.walkUpHours = details.walkUpHours ?? 1;

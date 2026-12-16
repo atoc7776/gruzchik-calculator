@@ -9,7 +9,10 @@ interface MessengerShareButtonsProps {
   disabled?: boolean;
   variant?: 'compact' | 'labeled';
   buttonSizeClass?: string;
+  onNotify?: (message: string) => void;
 }
+
+const VIBER_SAFE_ENCODED_LEN = 1200;
 
 export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
   lang,
@@ -17,6 +20,7 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
   disabled = false,
   variant = 'compact',
   buttonSizeClass = 'h-11 w-10 min-[390px]:w-11',
+  onNotify,
 }) => {
   const encoded = encodeURIComponent(estimateText);
   const viberHref = `viber://forward?text=${encoded}`;
@@ -30,6 +34,57 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
     }
   };
 
+  const openSchemeLink = (url: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const handleViberClick = async () => {
+    if (disabled || !estimateText) return;
+
+    let copied = false;
+    try {
+      await navigator.clipboard?.writeText(estimateText);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+
+    if (encoded.length <= VIBER_SAFE_ENCODED_LEN) {
+      openSchemeLink(viberHref);
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: tr(lang, 'Смета заказа', 'Deviz comandă'),
+          text: estimateText,
+        });
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+
+    if (copied) {
+      onNotify?.(
+        tr(
+          lang,
+          'Смета длинная — полный текст скопирован в буфер, вставьте его в Viber',
+          'Devizul este lung — textul complet a fost copiat, lipiți-l în Viber'
+        )
+      );
+    }
+    openSchemeLink(viberHref);
+  };
+
   if (variant === 'labeled') {
     const baseClass = `inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-transform duration-100 active:scale-[0.98] whitespace-nowrap ${
       disabled ? 'pointer-events-none opacity-40' : ''
@@ -37,15 +92,15 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
 
     return (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <a
-          href={disabled ? undefined : viberHref}
-          onClick={handleDisabledClick}
-          aria-disabled={disabled}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => void handleViberClick()}
           className={`${baseClass} border-[#7360F2]/30 bg-[#7360F2]/10 text-[#5340D6] hover:bg-[#7360F2]/20`}
         >
           <ViberIcon className="h-4 w-4 shrink-0" />
           <span>Viber</span>
-        </a>
+        </button>
 
         <a
           href={disabled ? undefined : telegramHref}
@@ -88,10 +143,10 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
 
   return (
     <div className="flex items-center gap-1 min-[390px]:gap-1.5 shrink-0">
-      <a
-        href={disabled ? undefined : viberHref}
-        onClick={handleDisabledClick}
-        aria-disabled={disabled}
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => void handleViberClick()}
         aria-label={tr(
           lang,
           'Отправить смету в Viber',
@@ -101,7 +156,7 @@ export const MessengerShareButtons: React.FC<MessengerShareButtonsProps> = ({
         className={`${compactBase} border-[#7360F2]/30 bg-[#7360F2]/12 text-[#5B47DF] hover:bg-[#7360F2]/20`}
       >
         <ViberIcon className="h-5 w-5" />
-      </a>
+      </button>
 
       <a
         href={disabled ? undefined : telegramHref}

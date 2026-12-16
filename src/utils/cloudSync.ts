@@ -16,7 +16,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import type { IncomeEntry, TariffSettings } from '../types/calculator';
+import type { IncomeEntry, Preorder, TariffSettings } from '../types/calculator';
 import { DEFAULT_TARIFFS } from './calculations';
 
 const clamp = (val: unknown, min: number, max: number, fallback: number): number => {
@@ -85,6 +85,17 @@ function buildSanitizedDetails(entry: IncomeEntry): Record<string, unknown> | un
     loadersCount: clamp(d.loadersCount, 1, 100, 2),
     hours: d.hours,
     minutes: d.minutes,
+    hourlyIndividualEnabled: d.hourlyIndividualEnabled,
+    hourlyMemberDurations: d.hourlyMemberDurations
+      ? d.hourlyMemberDurations.slice(0, 20).map((m) => ({
+          hours: clamp(m.hours, 0, 24, 1),
+          minutes: clamp(m.minutes, 0, 59, 0),
+        }))
+      : undefined,
+    hourlyMyMemberIndex:
+      typeof d.hourlyMyMemberIndex === 'number'
+        ? clamp(d.hourlyMyMemberIndex, 0, 100, 0)
+        : undefined,
     walkUpEnabled: d.walkUpEnabled,
     walkUpFloor: d.walkUpFloor,
     walkUpHours: d.walkUpHours,
@@ -488,6 +499,275 @@ export async function pushImportedEntries(
       for (const item of chunk) {
         const id = safeId(item.id);
         batch.set(doc(db, 'users', uid, 'entries', id), buildEntryCreatePayload(item, uid));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+function buildPreorderCreatePayload(preorder: Preorder, uid: string): DocumentData {
+  const id = safeId(preorder.id);
+  const orderDate = /^\d{4}-\d{2}-\d{2}$/.test(preorder.orderDate)
+    ? preorder.orderDate
+    : new Date().toISOString().slice(0, 10);
+  const orderTime = /^\d{2}:\d{2}$/.test(preorder.orderTime)
+    ? preorder.orderTime
+    : '09:00';
+  const alarmTime = /^\d{2}:\d{2}$/.test(preorder.alarmTime)
+    ? preorder.alarmTime
+    : '07:00';
+  const address = truncate(preorder.address || 'Адрес', 300) || 'Адрес';
+  const clientCreatedAt =
+    preorder.createdAt && preorder.createdAt.length >= 10
+      ? preorder.createdAt.slice(0, 64)
+      : new Date().toISOString();
+
+  const payload: DocumentData = {
+    id,
+    ownerId: uid,
+    orderDate,
+    orderTime,
+    alarmTime,
+    address,
+    clientCreatedAt,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (preorder.comment && preorder.comment.trim()) {
+    payload.comment = truncate(preorder.comment, 500);
+  }
+
+  return payload;
+}
+
+function buildPreorderUpdatePayload(preorder: Preorder): DocumentData {
+  const orderDate = /^\d{4}-\d{2}-\d{2}$/.test(preorder.orderDate)
+    ? preorder.orderDate
+    : new Date().toISOString().slice(0, 10);
+  const orderTime = /^\d{2}:\d{2}$/.test(preorder.orderTime)
+    ? preorder.orderTime
+    : '09:00';
+  const alarmTime = /^\d{2}:\d{2}$/.test(preorder.alarmTime)
+    ? preorder.alarmTime
+    : '07:00';
+  const address = truncate(preorder.address || 'Адрес', 300) || 'Адрес';
+
+  return {
+    orderDate,
+    orderTime,
+    alarmTime,
+    address,
+    comment:
+      preorder.comment && preorder.comment.trim()
+        ? truncate(preorder.comment, 500)
+        : deleteField(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function docToPreorder(data: DocumentData): Preorder | null {
+  if (
+    !data ||
+    typeof data.id !== 'string' ||
+    typeof data.orderDate !== 'string' ||
+    typeof data.orderTime !== 'string' ||
+    typeof data.alarmTime !== 'string' ||
+    typeof data.address !== 'string'
+  ) {
+    return null;
+  }
+  const preorder: Preorder = {
+    id: data.id,
+    orderDate: data.orderDate,
+    orderTime: data.orderTime,
+    alarmTime: data.alarmTime,
+    address: data.address,
+    createdAt:
+      typeof data.clientCreatedAt === 'string'
+        ? data.clientCreatedAt
+        : new Date().toISOString(),
+  };
+  if (typeof data.comment === 'string' && data.comment) {
+    preorder.comment = data.comment;
+  }
+  return preorder;
+}
+
+export function sortPreorders(list: Preorder[]): Preorder[] {
+  return [...list].sort((a, b) => {
+    const byDate = a.orderDate.localeCompare(b.orderDate);
+    if (byDate !== 0) return byDate;
+    const byTime = a.orderTime.localeCompare(b.orderTime);
+    if (byTime !== 0) return byTime;
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
+export async function syncPreordersOnSignIn(
+  uid: string,
+  localPreorders: Preorder[]
+): Promise<Preorder[]> {
+  if (!db) return sortPreorders(localPreorders);
+  const path = `users/${uid}/preorders`;
+  let cloudPreorders: Preorder[] = [];
+
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'preorders'),
+      where('ownerId', '==', uid),
+      limit(500)
+    );
+    const snap = await getDocs(q);
+    cloudPreorders = snap.docs
+      .map((d) => docToPreorder(d.data()))
+      .filter((item): item is Preorder => item !== null);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+
+  const cloudById = new Map<string, Preorder>();
+  for (const item of cloudPreorders) {
+    cloudById.set(item.id, item);
+  }
+
+  const toUpload: Preorder[] = [];
+  for (const local of localPreorders) {
+    const safe = safeId(local.id);
+    if (!cloudById.has(safe)) {
+      toUpload.push({ ...local, id: safe });
+    }
+  }
+
+  if (toUpload.length > 0) {
+    try {
+      await ensureUserProfile(uid, DEFAULT_TARIFFS);
+      for (let i = 0; i < toUpload.length; i += 350) {
+        const chunk = toUpload.slice(i, i + 350);
+        const batch = writeBatch(db);
+        for (const item of chunk) {
+          batch.set(
+            doc(db, 'users', uid, 'preorders', item.id),
+            buildPreorderCreatePayload(item, uid)
+          );
+        }
+        await batch.commit();
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  }
+
+  const mergedMap = new Map<string, Preorder>();
+  for (const item of cloudPreorders) mergedMap.set(item.id, item);
+  for (const item of toUpload) mergedMap.set(item.id, item);
+
+  return sortPreorders(Array.from(mergedMap.values()));
+}
+
+export function subscribeUserPreorders(
+  uid: string,
+  onData: (preorders: Preorder[]) => void,
+  onSyncError: (err: Error) => void
+): () => void {
+  if (!db) return () => {};
+  const path = `users/${uid}/preorders`;
+  const q = query(
+    collection(db, 'users', uid, 'preorders'),
+    where('ownerId', '==', uid),
+    limit(500)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = sortPreorders(
+        snapshot.docs
+          .map((d) => docToPreorder(d.data()))
+          .filter((item): item is Preorder => item !== null)
+      );
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onSyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function pushPreorderCreate(uid: string, preorder: Preorder): Promise<void> {
+  if (!db) return;
+  const id = safeId(preorder.id);
+  const path = `users/${uid}/preorders/${id}`;
+  try {
+    await ensureUserProfile(uid, DEFAULT_TARIFFS);
+    await setDoc(
+      doc(db, 'users', uid, 'preorders', id),
+      buildPreorderCreatePayload(preorder, uid)
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function pushPreorderUpdate(uid: string, preorder: Preorder): Promise<void> {
+  if (!db) return;
+  const id = safeId(preorder.id);
+  const path = `users/${uid}/preorders/${id}`;
+  try {
+    await updateDoc(
+      doc(db, 'users', uid, 'preorders', id),
+      buildPreorderUpdatePayload(preorder)
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function pushPreorderDelete(uid: string, preorderId: string): Promise<void> {
+  if (!db) return;
+  const id = safeId(preorderId);
+  const path = `users/${uid}/preorders/${id}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'preorders', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function pushImportedPreorders(
+  uid: string,
+  preorders: Preorder[],
+  mode: 'merge' | 'replace',
+  existingIdsInCloud: string[]
+): Promise<void> {
+  if (!db) return;
+  const path = `users/${uid}/preorders`;
+  try {
+    await ensureUserProfile(uid, DEFAULT_TARIFFS);
+    if (mode === 'replace' && existingIdsInCloud.length > 0) {
+      for (let i = 0; i < existingIdsInCloud.length; i += 350) {
+        const chunk = existingIdsInCloud.slice(i, i + 350);
+        const batch = writeBatch(db);
+        for (const id of chunk) {
+          batch.delete(doc(db, 'users', uid, 'preorders', safeId(id)));
+        }
+        await batch.commit();
+      }
+    }
+    for (let i = 0; i < preorders.length; i += 350) {
+      const chunk = preorders.slice(i, i + 350);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        const id = safeId(item.id);
+        batch.set(
+          doc(db, 'users', uid, 'preorders', id),
+          buildPreorderCreatePayload(item, uid)
+        );
       }
       await batch.commit();
     }

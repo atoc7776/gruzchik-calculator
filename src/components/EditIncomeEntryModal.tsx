@@ -158,11 +158,32 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             : editState.heavyLoadersCount;
 
     const setLoaders = (val: number) => {
-      if (workType === 'hourly') updateCalc({ hourlyLoadersCount: val });
-      else if (workType === 'materials')
+      if (workType === 'hourly') {
+        setEditState((prev) => {
+          if (!prev) return prev;
+          const nextDurations = Array.from({ length: Math.max(1, val) }, (_, i) => {
+            const slot = prev.hourlyMemberDurations?.[i];
+            return slot
+              ? { hours: slot.hours, minutes: slot.minutes }
+              : { hours: prev.hours, minutes: prev.minutes };
+          });
+          return {
+            ...prev,
+            hourlyLoadersCount: val,
+            hourlyMemberDurations: nextDurations,
+            hourlyMyMemberIndex: Math.min(
+              Math.max(0, val - 1),
+              Math.max(0, prev.hourlyMyMemberIndex)
+            ),
+          };
+        });
+      } else if (workType === 'materials') {
         updateCalc({ materialsLoadersCount: val });
-      else if (workType === 'roofing') updateCalc({ roofingLoadersCount: val });
-      else updateCalc({ heavyLoadersCount: val });
+      } else if (workType === 'roofing') {
+        updateCalc({ roofingLoadersCount: val });
+      } else {
+        updateCalc({ heavyLoadersCount: val });
+      }
     };
 
     const tipsValue =
@@ -263,26 +284,163 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                 <div className="text-xs font-bold uppercase tracking-wide text-slate-600">
                   {tr(lang, 'Почасовая работа', 'Lucru pe oră')}
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <StepperInput
-                    label={tr(lang, 'Часы', 'Ore')}
-                    value={editState.hours}
-                    onChange={(hours) => updateCalc({ hours })}
-                    min={0}
-                    max={24}
-                    suffix={hourUnit}
-                    compact
-                  />
-                  <StepperInput
-                    label={tr(lang, 'Минуты', 'Minute')}
-                    value={editState.minutes}
-                    onChange={(minutes) => updateCalc({ minutes })}
-                    min={0}
-                    max={59}
-                    suffix={minUnit}
-                    compact
-                  />
-                </div>
+
+                {!editState.hourlyIndividualEnabled && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <StepperInput
+                      label={tr(lang, 'Часы', 'Ore')}
+                      value={editState.hours}
+                      onChange={(hours) => updateCalc({ hours })}
+                      min={0}
+                      max={24}
+                      suffix={hourUnit}
+                      compact
+                    />
+                    <StepperInput
+                      label={tr(lang, 'Минуты', 'Minute')}
+                      value={editState.minutes}
+                      onChange={(minutes) => updateCalc({ minutes })}
+                      min={0}
+                      max={59}
+                      suffix={minUnit}
+                      compact
+                    />
+                  </div>
+                )}
+
+                {editState.hourlyLoadersCount >= 2 && (
+                  <div className="space-y-2 border-t border-slate-200/70 pt-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-700">
+                        {tr(
+                          lang,
+                          'Разное время в бригаде',
+                          'Timp diferit în echipă'
+                        )}
+                      </span>
+                      <ToggleSwitch
+                        checked={editState.hourlyIndividualEnabled}
+                        onChange={(hourlyIndividualEnabled) =>
+                          setEditState((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  hourlyIndividualEnabled,
+                                  hourlyMemberDurations: Array.from(
+                                    { length: prev.hourlyLoadersCount },
+                                    (_, i) =>
+                                      prev.hourlyMemberDurations?.[i] ?? {
+                                        hours: prev.hours,
+                                        minutes: prev.minutes,
+                                      }
+                                  ),
+                                }
+                              : prev
+                          )
+                        }
+                        ariaLabel={tr(
+                          lang,
+                          'Разное время в бригаде',
+                          'Timp diferit în echipă'
+                        )}
+                      />
+                    </div>
+
+                    {editState.hourlyIndividualEnabled && (
+                      <div className="space-y-2">
+                        {Array.from(
+                          { length: editState.hourlyLoadersCount },
+                          (_, idx) => {
+                            const slot = editState.hourlyMemberDurations?.[idx] ?? {
+                              hours: editState.hours,
+                              minutes: editState.minutes,
+                            };
+                            const isMe = editState.hourlyMyMemberIndex === idx;
+                            return (
+                              <div
+                                key={idx}
+                                className="rounded-lg border border-slate-200 bg-white p-2 space-y-2"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-bold text-slate-800">
+                                      {tr(lang, 'Грузчик', 'Hamal')} №{idx + 1}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateCalc({ hourlyMyMemberIndex: idx })
+                                      }
+                                      className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                                        isMe
+                                          ? 'bg-slate-900 text-[#FACC15]'
+                                          : 'border border-slate-200 text-slate-600'
+                                      }`}
+                                    >
+                                      {isMe
+                                        ? tr(lang, '✓ Это я', '✓ Eu')
+                                        : tr(lang, 'Это я', 'Eu')}
+                                    </button>
+                                  </div>
+                                  <span className="font-mono text-xs font-bold text-slate-900">
+                                    {formatMoney(
+                                      recalc.hourlyMemberTotals[idx] ?? 0
+                                    )}{' '}
+                                    {cur}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <StepperInput
+                                    label={tr(lang, 'Часы', 'Ore')}
+                                    value={slot.hours}
+                                    onChange={(h) => {
+                                      const next = Array.from(
+                                        { length: editState.hourlyLoadersCount },
+                                        (__, i) =>
+                                          i === idx
+                                            ? { hours: h, minutes: slot.minutes }
+                                            : editState.hourlyMemberDurations?.[i] ?? {
+                                                hours: editState.hours,
+                                                minutes: editState.minutes,
+                                              }
+                                      );
+                                      updateCalc({ hourlyMemberDurations: next });
+                                    }}
+                                    min={0}
+                                    max={24}
+                                    suffix={hourUnit}
+                                    compact
+                                  />
+                                  <StepperInput
+                                    label={tr(lang, 'Минуты', 'Minute')}
+                                    value={slot.minutes}
+                                    onChange={(m) => {
+                                      const next = Array.from(
+                                        { length: editState.hourlyLoadersCount },
+                                        (__, i) =>
+                                          i === idx
+                                            ? { hours: slot.hours, minutes: m }
+                                            : editState.hourlyMemberDurations?.[i] ?? {
+                                                hours: editState.hours,
+                                                minutes: editState.minutes,
+                                              }
+                                      );
+                                      updateCalc({ hourlyMemberDurations: next });
+                                    }}
+                                    min={0}
+                                    max={59}
+                                    suffix={minUnit}
+                                    compact
+                                  />
+                                </div>
+                              </div>
+                            );
+                          }
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
                   <span className="text-xs font-semibold text-slate-700">

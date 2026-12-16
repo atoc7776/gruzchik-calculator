@@ -24,6 +24,11 @@ export interface MaterialCounter {
   qty: number;
 }
 
+export interface HourlyMemberDuration {
+  hours: number;
+  minutes: number;
+}
+
 export type WorkBlockType = 'hourly' | 'materials' | 'roofing' | 'piano';
 
 export interface CalculatorState {
@@ -34,6 +39,9 @@ export interface CalculatorState {
   hourlyLoadersCount: number;
   hours: number;
   minutes: number;
+  hourlyIndividualEnabled: boolean;
+  hourlyMemberDurations: HourlyMemberDuration[];
+  hourlyMyMemberIndex: number;
   walkUpEnabled: boolean;
   walkUpFloor: number;
   walkUpHours: number;
@@ -94,6 +102,9 @@ export interface CalculationResult {
   walkUpTotal: number;
   hourlyTotal: number;
   hourlyPerLoader: number;
+  hourlyMemberTotals: number[];
+  hourlyMemberBilledMinutes: number[];
+  hourlyMyShareExact: number;
 
   // Block 2: Materials
   bags30Total: number;
@@ -138,6 +149,9 @@ export interface IncomeEntryDetails {
   // Hourly
   hours?: number;
   minutes?: number;
+  hourlyIndividualEnabled?: boolean;
+  hourlyMemberDurations?: HourlyMemberDuration[];
+  hourlyMyMemberIndex?: number;
   walkUpEnabled?: boolean;
   walkUpFloor?: number;
   walkUpHours?: number;
@@ -180,4 +194,14 @@ export interface IncomeEntry {
   suburbEnabled?: boolean;
   roofAccessEnabled?: boolean;
   details?: IncomeEntryDetails;
+}
+
+export interface Preorder {
+  id: string;
+  orderDate: string; // YYYY-MM-DD
+  orderTime: string; // HH:MM
+  alarmTime: string; // HH:MM
+  address: string;
+  comment?: string;
+  createdAt: string; // ISO timestamp
 }

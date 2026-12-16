@@ -131,6 +131,84 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Preorder": {
+      "title": "Preorder",
+      "description": "A scheduled future mover preorder stored in the user's private subcollection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique preorder identifier.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderDate": {
+          "type": "string",
+          "description": "Scheduled work date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "orderTime": {
+          "type": "string",
+          "description": "Order start time in HH:MM format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "alarmTime": {
+          "type": "string",
+          "description": "Wake-up / alarm time in HH:MM format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "address": {
+          "type": "string",
+          "description": "Order pickup/work address.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "comment": {
+          "type": "string",
+          "description": "Optional cargo details, floors, or contact notes.",
+          "maxLength": 500
+        },
+        "clientCreatedAt": {
+          "type": "string",
+          "description": "Client ISO timestamp when preorder was created.",
+          "minLength": 10,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "orderDate",
+        "orderTime",
+        "alarmTime",
+        "address",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -141,6 +219,10 @@
     "/users/{userId}/entries/{entryId}": {
       "schema": { "$ref": "#/entities/IncomeEntry" },
       "description": "Private income diary entries owned exclusively by userId."
+    },
+    "/users/{userId}/preorders/{preorderId}": {
+      "schema": { "$ref": "#/entities/Preorder" },
+      "description": "Private future preorders owned exclusively by userId."
     }
   }
 }

@@ -67,13 +67,16 @@ service cloud.firestore {
 
     function isValidDetails(d) {
       return d is map &&
-        d.keys().size() <= 20 &&
+        d.keys().size() <= 25 &&
         d.keys().hasAll(['workType', 'loadersCount', 'doubleRateEnabled', 'suburbEnabled']) &&
         d.keys().hasOnly([
           'workType',
           'loadersCount',
           'hours',
           'minutes',
+          'hourlyIndividualEnabled',
+          'hourlyMemberDurations',
+          'hourlyMyMemberIndex',
           'walkUpEnabled',
           'walkUpFloor',
           'walkUpHours',
@@ -98,6 +101,9 @@ service cloud.firestore {
         d.loadersCount is number && d.loadersCount >= 1 && d.loadersCount <= 100 &&
         d.doubleRateEnabled is bool &&
         d.suburbEnabled is bool &&
+        (!('hourlyIndividualEnabled' in d) || d.hourlyIndividualEnabled is bool) &&
+        (!('hourlyMyMemberIndex' in d) || (d.hourlyMyMemberIndex is number && d.hourlyMyMemberIndex >= 0 && d.hourlyMyMemberIndex <= 100)) &&
+        (!('hourlyMemberDurations' in d) || (d.hourlyMemberDurations is list && d.hourlyMemberDurations.size() <= 20 && (d.hourlyMemberDurations.size() == 0 || d.hourlyMemberDurations[0] is map))) &&
         (!('heavyItems' in d) || (d.heavyItems is list && d.heavyItems.size() <= 50 && (d.heavyItems.size() == 0 || d.heavyItems[0] is map)));
     }
 
@@ -166,6 +172,45 @@ service cloud.firestore {
         (!('details' in data) || isValidDetails(data.details));
     }
 
+    function isValidPreorder(data, userId, preorderId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'orderDate',
+          'orderTime',
+          'alarmTime',
+          'address',
+          'clientCreatedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'orderDate',
+          'orderTime',
+          'alarmTime',
+          'address',
+          'comment',
+          'clientCreatedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == preorderId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.orderDate is string && data.orderDate.size() == 10 && data.orderDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.orderTime is string && data.orderTime.size() == 5 && data.orderTime.matches('^[0-9]{2}:[0-9]{2}$') &&
+        data.alarmTime is string && data.alarmTime.size() == 5 && data.alarmTime.matches('^[0-9]{2}:[0-9]{2}$') &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 300 &&
+        (!('comment' in data) || (data.comment is string && data.comment.size() <= 500)) &&
+        data.clientCreatedAt is string && data.clientCreatedAt.size() >= 10 && data.clientCreatedAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isVerifiedOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -219,6 +264,36 @@ service cloud.firestore {
             'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(entryId);
+      }
+
+      match /preorders/{preorderId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(preorderId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(preorderId) &&
+          isValidPreorder(incoming(), userId, preorderId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(preorderId) &&
+          isValidPreorder(incoming(), userId, preorderId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().id == existing().id &&
+          incoming().clientCreatedAt == existing().clientCreatedAt &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'orderDate',
+            'orderTime',
+            'alarmTime',
+            'address',
+            'comment',
+            'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(preorderId);
       }
     }
   }
