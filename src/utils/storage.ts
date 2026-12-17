@@ -192,3 +192,43 @@ export function saveSuppressedAddresses(keys: string[]): void {
     // Ignore storage quota errors silently
   }
 }
+
+const CUSTOM_ADDRESSES_STORAGE_KEY = 'gruzchik_custom_addresses_v1';
+
+export function sanitizeCustomAddressesList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().slice(0, 300);
+    if (!clean) continue;
+    const key = clean.toLowerCase().replace(/\s+/g, ' ');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 400) break;
+  }
+  return out;
+}
+
+export function loadCustomAddresses(): string[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_ADDRESSES_STORAGE_KEY);
+    if (!raw) return [];
+    return sanitizeCustomAddressesList(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomAddresses(addresses: string[]): void {
+  try {
+    localStorage.setItem(
+      CUSTOM_ADDRESSES_STORAGE_KEY,
+      JSON.stringify(sanitizeCustomAddressesList(addresses))
+    );
+  } catch {
+    // Ignore storage quota errors silently
+  }
+}

@@ -77,6 +77,7 @@ interface IncomeDiaryViewProps {
   suppressedAddresses: string[];
   addressSuggestions: string[];
   onDeleteAddressSuggestion: (address: string) => void;
+  onCommitAddress?: (address: string) => void;
   user: User | null;
   authReady: boolean;
   authError: string | null;
@@ -133,6 +134,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   suppressedAddresses,
   addressSuggestions,
   onDeleteAddressSuggestion,
+  onCommitAddress,
   user,
   authReady,
   authError,
@@ -865,6 +867,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                 onChange={setManualAddress}
                 suggestions={addressSuggestions}
                 onDeleteSuggestion={onDeleteAddressSuggestion}
+                onCommitAddress={onCommitAddress}
                 placeholder={tr(
                   lang,
                   'Адрес (напр. Дачия 50)',
@@ -1960,6 +1963,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
         tariffs={tariffs}
         addressSuggestions={addressSuggestions}
         onDeleteAddressSuggestion={onDeleteAddressSuggestion}
+        onCommitAddress={onCommitAddress}
         sourceTags={sourceTags}
         onClose={() => setEditingEntry(null)}
         onSave={onUpdateEntry}

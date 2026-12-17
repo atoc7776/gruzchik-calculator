@@ -25,6 +25,7 @@ interface EditIncomeEntryModalProps {
   tariffs: TariffSettings;
   addressSuggestions: string[];
   onDeleteAddressSuggestion: (address: string) => void;
+  onCommitAddress?: (address: string) => void;
   sourceTags: string[];
   onClose: () => void;
   onSave: (updated: IncomeEntry) => void;
@@ -36,6 +37,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
   tariffs,
   addressSuggestions,
   onDeleteAddressSuggestion,
+  onCommitAddress,
   sourceTags,
   onClose,
   onSave,
@@ -900,6 +902,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                   onChange={(address) => updateCalc({ address })}
                   suggestions={addressSuggestions}
                   onDeleteSuggestion={onDeleteAddressSuggestion}
+                  onCommitAddress={onCommitAddress}
                   placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
                   inputClassName={inputClass}
                 />
@@ -1170,6 +1173,7 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                 onChange={setManualAddress}
                 suggestions={addressSuggestions}
                 onDeleteSuggestion={onDeleteAddressSuggestion}
+                onCommitAddress={onCommitAddress}
                 placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
                 inputClassName={inputClass}
               />

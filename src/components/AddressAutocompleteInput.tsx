@@ -10,6 +10,7 @@ interface AddressAutocompleteInputProps {
   onChange: (value: string) => void;
   suggestions: string[];
   onDeleteSuggestion: (address: string) => void;
+  onCommitAddress?: (address: string) => void;
   placeholder?: string;
   ariaLabel?: string;
   maxLength?: number;
@@ -24,6 +25,7 @@ export const AddressAutocompleteInput: React.FC<
   onChange,
   suggestions,
   onDeleteSuggestion,
+  onCommitAddress,
   placeholder,
   ariaLabel,
   maxLength = 300,
@@ -33,7 +35,7 @@ export const AddressAutocompleteInput: React.FC<
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const filtered = useMemo(
-    () => filterAddressSuggestions(suggestions, value, 8),
+    () => filterAddressSuggestions(suggestions, value, 20),
     [suggestions, value]
   );
 
@@ -60,6 +62,16 @@ export const AddressAutocompleteInput: React.FC<
         maxLength={maxLength}
         value={value}
         onFocus={() => setIsOpen(true)}
+        onBlur={(e) => {
+          const nextFocus = e.relatedTarget as Node | null;
+          if (nextFocus && containerRef.current?.contains(nextFocus)) {
+            return;
+          }
+          const trimmed = value.trim();
+          if (trimmed.length >= 3 && onCommitAddress) {
+            onCommitAddress(trimmed);
+          }
+        }}
         onChange={(e) => {
           onChange(e.target.value);
           setIsOpen(true);

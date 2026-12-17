@@ -40,6 +40,7 @@ interface CalculatorViewProps {
   tariffs: TariffSettings;
   addressSuggestions: string[];
   onDeleteAddressSuggestion: (address: string) => void;
+  onCommitAddress?: (address: string) => void;
   sourceTags: string[];
   onChange: React.Dispatch<React.SetStateAction<CalculatorState>>;
   onReset: () => void;
@@ -57,6 +58,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   tariffs,
   addressSuggestions,
   onDeleteAddressSuggestion,
+  onCommitAddress,
   sourceTags,
   onChange,
   onReset,
@@ -1652,6 +1654,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                       onChange={(address) => update({ address })}
                       suggestions={addressSuggestions}
                       onDeleteSuggestion={onDeleteAddressSuggestion}
+                      onCommitAddress={onCommitAddress}
                       placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
                       ariaLabel={tr(lang, 'Адрес', 'Adresă')}
                     />

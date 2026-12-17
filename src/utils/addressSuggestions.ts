@@ -1,3 +1,4 @@
+import { DEFAULT_CHISINAU_STREETS } from '../data/chisinauStreets';
 import { IncomeEntry, Preorder } from '../types/calculator';
 
 /**
@@ -16,14 +17,90 @@ export function normalizeAddressKey(raw: string): string {
     .replace(/\s+/g, ' ');
 }
 
+const CYRILLIC_TO_LATIN_MAP: Record<string, string> = {
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  е: 'e',
+  ё: 'e',
+  ж: 'j',
+  з: 'z',
+  и: 'i',
+  й: 'i',
+  к: 'c',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'h',
+  ц: 't',
+  ч: 'c',
+  ш: 's',
+  щ: 's',
+  ъ: '',
+  ы: 'i',
+  ь: '',
+  э: 'e',
+  ю: 'iu',
+  я: 'ia',
+};
+
 /**
- * Collects unique saved addresses from income entries and preorders,
- * newest first, excluding any suppressed/deleted typo keys.
+ * Phonetic cross-script key allowing Latin queries (e.g. "dacia", "alba", "creanga")
+ * to match Cyrillic street names ("Дачия", "Алба Юлия", "Ион Крянгэ") and vice versa.
+ */
+export function toPhoneticSearchKey(raw: string): string {
+  const base = normalizeAddressKey(raw)
+    .replace(/k/g, 'c')
+    .replace(/q/g, 'c')
+    .replace(/w/g, 'v')
+    .replace(/y/g, 'i')
+    .replace(/ch/g, 'c')
+    .replace(/sh/g, 's')
+    .replace(/tz/g, 't')
+    .replace(/ts/g, 't')
+    .replace(/([бвгджзклмнпрстфхцчшщ])э/g, '$1a')
+    .replace(/я/g, 'ia')
+    .replace(/ю/g, 'iu');
+
+  let out = '';
+  for (const ch of base) {
+    out += CYRILLIC_TO_LATIN_MAP[ch] ?? ch;
+  }
+  return out
+    .replace(/ea/g, 'ia')
+    .replace(/i+/g, 'i')
+    .replace(/\s+/g, ' ');
+}
+
+function hasWordPrefix(text: string, query: string): boolean {
+  if (text.startsWith(query)) return true;
+  return (
+    text.includes(` ${query}`) ||
+    text.includes(`-${query}`) ||
+    text.includes(`.${query}`)
+  );
+}
+
+/**
+ * Collects unique address suggestions:
+ * 1) Recently saved / entered user addresses (entries, preorders, customAddresses), newest first
+ * 2) Built-in Chișinău streets directory
+ * Excludes any suppressed/deleted keys.
  */
 export function buildAddressSuggestions(
   entries: IncomeEntry[],
   preorders: Preorder[],
-  suppressedKeys: string[]
+  suppressedKeys: string[],
+  customAddresses: string[] = []
 ): string[] {
   const suppressedSet = new Set(suppressedKeys.map(normalizeAddressKey));
   const seen = new Set<string>();
@@ -46,36 +123,66 @@ export function buildAddressSuggestions(
     suggestions.push(trimmed);
   };
 
+  for (const addr of customAddresses) {
+    addCandidate(addr);
+  }
   for (const e of sortedEntries) {
     addCandidate(e.address);
   }
   for (const p of sortedPreorders) {
     addCandidate(p.address);
   }
+  for (const street of DEFAULT_CHISINAU_STREETS) {
+    addCandidate(street);
+  }
 
   return suggestions;
 }
 
 /**
- * Filters address suggestions by current query, case- and diacritic-insensitively.
+ * Filters and ranks address suggestions by current query:
+ * - Empty query: returns top user-saved + default addresses
+ * - Non-empty query: ranks prefix matches first, then word-start matches, then substring matches,
+ *   plus cross-script Latin/Cyrillic fallback matches.
  */
 export function filterAddressSuggestions(
   suggestions: string[],
   query: string,
-  limit = 8
+  limit = 20
 ): string[] {
   const normalizedQuery = normalizeAddressKey(query);
   if (!normalizedQuery) {
     return suggestions.slice(0, limit);
   }
-  const matches: string[] = [];
+
+  const phoneticQuery = toPhoneticSearchKey(query);
+  const tier1Prefix: string[] = [];
+  const tier2WordStart: string[] = [];
+  const tier3Substring: string[] = [];
+  const tier4Phonetic: string[] = [];
+
   for (const item of suggestions) {
     const itemKey = normalizeAddressKey(item);
     if (itemKey === normalizedQuery) continue;
-    if (itemKey.includes(normalizedQuery)) {
-      matches.push(item);
-      if (matches.length >= limit) break;
+
+    if (itemKey.startsWith(normalizedQuery)) {
+      tier1Prefix.push(item);
+    } else if (hasWordPrefix(itemKey, normalizedQuery)) {
+      tier2WordStart.push(item);
+    } else if (itemKey.includes(normalizedQuery)) {
+      tier3Substring.push(item);
+    } else if (phoneticQuery.length >= 2) {
+      const itemPhonetic = toPhoneticSearchKey(item);
+      if (itemPhonetic.includes(phoneticQuery)) {
+        tier4Phonetic.push(item);
+      }
     }
   }
-  return matches;
+
+  return [
+    ...tier1Prefix,
+    ...tier2WordStart,
+    ...tier3Substring,
+    ...tier4Phonetic,
+  ].slice(0, limit);
 }

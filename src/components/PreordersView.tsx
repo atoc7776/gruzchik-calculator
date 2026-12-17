@@ -25,6 +25,7 @@ interface PreordersViewProps {
   preorders: Preorder[];
   addressSuggestions: string[];
   onDeleteAddressSuggestion: (address: string) => void;
+  onCommitAddress?: (address: string) => void;
   sourceTags: string[];
   onSavePreorder: (
     draft: Omit<Preorder, 'id' | 'createdAt'>,
@@ -55,6 +56,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
   preorders,
   addressSuggestions,
   onDeleteAddressSuggestion,
+  onCommitAddress,
   sourceTags,
   onSavePreorder,
   onDeletePreorder,
@@ -313,6 +315,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                 onChange={setAddress}
                 suggestions={addressSuggestions}
                 onDeleteSuggestion={onDeleteAddressSuggestion}
+                onCommitAddress={onCommitAddress}
                 placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
                 ariaLabel={tr(lang, 'Адрес', 'Adresă')}
                 inputClassName={inputClass}

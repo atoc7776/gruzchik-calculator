@@ -72,16 +72,20 @@ import {
   syncOnSignIn,
   syncPreordersOnSignIn,
 } from './utils/cloudSync';
+import { DEFAULT_CHISINAU_STREETS } from './data/chisinauStreets';
 import { getCurrency, tr } from './utils/i18n';
 import {
+  loadCustomAddresses,
   loadIncomeEntries,
   loadLanguage,
   loadPreorders,
   loadSourceTags,
   loadSuppressedAddresses,
   loadTariffs,
+  sanitizeCustomAddressesList,
   sanitizeSourceTagsList,
   sanitizeSuppressedAddressesList,
+  saveCustomAddresses,
   saveIncomeEntries,
   saveLanguage,
   savePreorders,
@@ -105,6 +109,9 @@ export default function App() {
   const [sourceTags, setSourceTags] = useState<string[]>(() => loadSourceTags());
   const [suppressedAddresses, setSuppressedAddresses] = useState<string[]>(() =>
     loadSuppressedAddresses()
+  );
+  const [customAddresses, setCustomAddresses] = useState<string[]>(() =>
+    loadCustomAddresses()
   );
   const [calcState, setCalcState] = useState<CalculatorState>(() =>
     createInitialCalculatorState(loadTariffs())
@@ -187,6 +194,10 @@ export default function App() {
   useEffect(() => {
     saveSuppressedAddresses(suppressedAddresses);
   }, [suppressedAddresses]);
+
+  useEffect(() => {
+    saveCustomAddresses(customAddresses);
+  }, [customAddresses]);
 
   useEffect(() => {
     saveIncomeEntries(incomeEntries);
@@ -422,16 +433,53 @@ export default function App() {
 
   const currency = getCurrency(language);
 
+  const defaultStreetKeys = useMemo(
+    () => new Set(DEFAULT_CHISINAU_STREETS.map(normalizeAddressKey)),
+    []
+  );
+
   const addressSuggestions = useMemo(
     () =>
-      buildAddressSuggestions(incomeEntries, preorders, suppressedAddresses),
-    [incomeEntries, preorders, suppressedAddresses]
+      buildAddressSuggestions(
+        incomeEntries,
+        preorders,
+        suppressedAddresses,
+        customAddresses
+      ),
+    [incomeEntries, preorders, suppressedAddresses, customAddresses]
+  );
+
+  const rememberCustomAddress = useCallback((rawAddr?: string) => {
+    const clean = rawAddr?.trim() ?? '';
+    if (clean.length < 2) return;
+    const key = normalizeAddressKey(clean);
+    if (!key) return;
+    setCustomAddresses((prev) => {
+      const filtered = prev.filter((item) => normalizeAddressKey(item) !== key);
+      return sanitizeCustomAddressesList([clean, ...filtered]);
+    });
+  }, []);
+
+  const handleCommitCustomAddress = useCallback(
+    (rawAddr: string) => {
+      const clean = rawAddr.trim();
+      if (clean.length < 3) return;
+      const key = normalizeAddressKey(clean);
+      if (!key) return;
+      if (suppressedAddresses.includes(key)) return;
+      if (defaultStreetKeys.has(key)) return;
+      rememberCustomAddress(clean);
+    },
+    [suppressedAddresses, defaultStreetKeys, rememberCustomAddress]
   );
 
   const handleDeleteAddressSuggestion = useCallback(
     (rawAddr: string) => {
       const key = normalizeAddressKey(rawAddr);
       if (!key) return;
+      setCustomAddresses((prev) =>
+        prev.filter((item) => normalizeAddressKey(item) !== key)
+      );
       setSuppressedAddresses((prev) => {
         if (prev.includes(key)) return prev;
         const next = sanitizeSuppressedAddressesList([...prev, key]);
@@ -448,6 +496,7 @@ export default function App() {
 
   const unSuppressAddressIfUsed = useCallback(
     (rawAddr?: string) => {
+      rememberCustomAddress(rawAddr);
       const key = rawAddr ? normalizeAddressKey(rawAddr) : '';
       if (!key) return;
       setSuppressedAddresses((prev) => {
@@ -461,7 +510,7 @@ export default function App() {
         return next;
       });
     },
-    [user]
+    [user, rememberCustomAddress]
   );
 
   const upcomingPreordersCount = useMemo(() => {
@@ -1122,6 +1171,7 @@ export default function App() {
               tariffs={tariffs}
               addressSuggestions={addressSuggestions}
               onDeleteAddressSuggestion={handleDeleteAddressSuggestion}
+              onCommitAddress={handleCommitCustomAddress}
               sourceTags={sourceTags}
               onChange={setCalcState}
               onReset={handleResetCalculator}
@@ -1137,6 +1187,7 @@ export default function App() {
               preorders={preorders}
               addressSuggestions={addressSuggestions}
               onDeleteAddressSuggestion={handleDeleteAddressSuggestion}
+              onCommitAddress={handleCommitCustomAddress}
               sourceTags={sourceTags}
               onSavePreorder={handleSavePreorder}
               onDeletePreorder={handleDeletePreorder}
@@ -1153,6 +1204,7 @@ export default function App() {
               suppressedAddresses={suppressedAddresses}
               addressSuggestions={addressSuggestions}
               onDeleteAddressSuggestion={handleDeleteAddressSuggestion}
+              onCommitAddress={handleCommitCustomAddress}
               user={user}
               authReady={authReady}
               authError={authError}
