@@ -72,7 +72,10 @@ import {
   syncOnSignIn,
   syncPreordersOnSignIn,
 } from './utils/cloudSync';
-import { DEFAULT_CHISINAU_STREETS } from './data/chisinauStreets';
+import {
+  DEFAULT_CHISINAU_STREETS,
+  DEFAULT_CHISINAU_STREETS_LATIN,
+} from './data/chisinauStreets';
 import { getCurrency, tr } from './utils/i18n';
 import {
   loadCustomAddresses,
@@ -434,7 +437,11 @@ export default function App() {
   const currency = getCurrency(language);
 
   const defaultStreetKeys = useMemo(
-    () => new Set(DEFAULT_CHISINAU_STREETS.map(normalizeAddressKey)),
+    () =>
+      new Set([
+        ...DEFAULT_CHISINAU_STREETS.map(normalizeAddressKey),
+        ...DEFAULT_CHISINAU_STREETS_LATIN.map(normalizeAddressKey),
+      ]),
     []
   );
 
@@ -444,9 +451,10 @@ export default function App() {
         incomeEntries,
         preorders,
         suppressedAddresses,
-        customAddresses
+        customAddresses,
+        language
       ),
-    [incomeEntries, preorders, suppressedAddresses, customAddresses]
+    [incomeEntries, preorders, suppressedAddresses, customAddresses, language]
   );
 
   const rememberCustomAddress = useCallback((rawAddr?: string) => {

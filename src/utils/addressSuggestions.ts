@@ -1,5 +1,8 @@
-import { DEFAULT_CHISINAU_STREETS } from '../data/chisinauStreets';
-import { IncomeEntry, Preorder } from '../types/calculator';
+import {
+  DEFAULT_CHISINAU_STREETS,
+  DEFAULT_CHISINAU_STREETS_LATIN,
+} from '../data/chisinauStreets';
+import { AppLanguage, IncomeEntry, Preorder } from '../types/calculator';
 
 /**
  * Normalizes an address string for case- and diacritic-insensitive matching/dedup.
@@ -100,7 +103,8 @@ export function buildAddressSuggestions(
   entries: IncomeEntry[],
   preorders: Preorder[],
   suppressedKeys: string[],
-  customAddresses: string[] = []
+  customAddresses: string[] = [],
+  lang: AppLanguage = 'ru'
 ): string[] {
   const suppressedSet = new Set(suppressedKeys.map(normalizeAddressKey));
   const seen = new Set<string>();
@@ -132,8 +136,16 @@ export function buildAddressSuggestions(
   for (const p of sortedPreorders) {
     addCandidate(p.address);
   }
-  for (const street of DEFAULT_CHISINAU_STREETS) {
-    addCandidate(street);
+
+  const orderedDirectories =
+    lang === 'ro'
+      ? [DEFAULT_CHISINAU_STREETS_LATIN, DEFAULT_CHISINAU_STREETS]
+      : [DEFAULT_CHISINAU_STREETS, DEFAULT_CHISINAU_STREETS_LATIN];
+
+  for (const directory of orderedDirectories) {
+    for (const street of directory) {
+      addCandidate(street);
+    }
   }
 
   return suggestions;
