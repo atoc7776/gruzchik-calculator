@@ -248,6 +248,7 @@ export function downloadIncomeCSV(
     tr(lang, `Сумма заказа (${cur})`, `Total comandă (${cur})`),
     tr(lang, 'Адрес', 'Adresă'),
     tr(lang, 'От кого / источник', 'De la cine / sursă'),
+    tr(lang, 'Заметка', 'Notă'),
   ];
   const rows = sorted.map((e) => [
     e.date,
@@ -258,6 +259,7 @@ export function downloadIncomeCSV(
     e.orderTotal ? String(e.orderTotal) : '',
     escapeCsvCell(e.address?.trim() || ''),
     escapeCsvCell(e.source?.trim() || ''),
+    escapeCsvCell(e.orderComment?.trim() || ''),
   ]);
   const csvBody = [header.join(';'), ...rows.map((r) => r.join(';'))].join(
     '\r\n'
@@ -377,6 +379,7 @@ function parseCsvBackupText(rawText: string, lang: AppLanguage): ParsedBackup {
   let totalIdx = 3;
   let addressIdx = -1;
   let sourceIdx = -1;
+  let commentIdx = -1;
   let startRow = 0;
 
   const headerLower = rows[0].map((c) => c.trim().toLowerCase());
@@ -427,12 +430,21 @@ function parseCsvBackupText(rawText: string, lang: AppLanguage): ParsedBackup {
         h.includes('surs') ||
         h.includes('source')
     );
+    const foundComment = headerLower.findIndex(
+      (h) =>
+        h.includes('замет') ||
+        h === 'notă' ||
+        h === 'nota' ||
+        h.includes('comment') ||
+        h.includes('note')
+    );
     if (foundDate >= 0) dateIdx = foundDate;
     if (foundSummary >= 0) summaryIdx = foundSummary;
     if (foundAmount >= 0) amountIdx = foundAmount;
     if (foundTotal >= 0) totalIdx = foundTotal;
     if (foundAddress >= 0) addressIdx = foundAddress;
     if (foundSource >= 0) sourceIdx = foundSource;
+    if (foundComment >= 0) commentIdx = foundComment;
   }
 
   const entries: IncomeEntry[] = [];
@@ -446,6 +458,7 @@ function parseCsvBackupText(rawText: string, lang: AppLanguage): ParsedBackup {
     const orderTotal = parseMoneyToken(r[totalIdx]);
     const addressRaw = addressIdx >= 0 ? (r[addressIdx] || '').trim() : '';
     const sourceRaw = sourceIdx >= 0 ? (r[sourceIdx] || '').trim() : '';
+    const commentRaw = commentIdx >= 0 ? (r[commentIdx] || '').trim() : '';
 
     entries.push({
       id: `csv-${isoDate}-${amount}-${i}-${Math.random().toString(36).slice(2, 6)}`,
@@ -455,6 +468,7 @@ function parseCsvBackupText(rawText: string, lang: AppLanguage): ParsedBackup {
       summary: summaryRaw || tr(lang, 'Запись из CSV', 'Importat din CSV'),
       ...(addressRaw ? { address: addressRaw } : {}),
       ...(sourceRaw ? { source: sourceRaw } : {}),
+      ...(commentRaw ? { orderComment: commentRaw } : {}),
       createdAt: `${isoDate}T12:00:00.000Z`,
     });
   }

@@ -1680,23 +1680,28 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   </div>
                 </div>
 
-                {state.orderComment.trim().length > 0 && (
-                  <label className="block space-y-1">
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      {tr(
-                        lang,
-                        'Заметка из предзаказа',
-                        'Notă din precomandă'
-                      )}
-                    </span>
-                    <input
-                      type="text"
-                      value={state.orderComment}
-                      onChange={(e) => update({ orderComment: e.target.value })}
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 focus:border-slate-900 focus:bg-white focus:outline-none"
-                    />
-                  </label>
-                )}
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-slate-600">
+                    {tr(
+                      lang,
+                      'Заметка / нюансы (необязательно)',
+                      'Notă / detalii (opțional)'
+                    )}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={500}
+                    value={state.orderComment}
+                    onChange={(e) => update({ orderComment: e.target.value })}
+                    placeholder={tr(
+                      lang,
+                      'Этаж, код двери, детали заказа...',
+                      'Etaj, cod ușă, detalii comandă...'
+                    )}
+                    aria-label={tr(lang, 'Заметка', 'Notă')}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
+                  />
+                </label>
               </div>
             </div>
           </section>

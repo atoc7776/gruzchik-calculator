@@ -21,6 +21,7 @@ import {
   CloudOff,
   Download,
   FileSpreadsheet,
+  FileText,
   LogOut,
   MapPin,
   Pencil,
@@ -171,6 +172,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   const [manualSummary, setManualSummary] = useState('');
   const [manualAddress, setManualAddress] = useState('');
   const [manualSource, setManualSource] = useState('');
+  const [manualOrderComment, setManualOrderComment] = useState('');
 
   // Edit modal state
   const [editingEntry, setEditingEntry] = useState<IncomeEntry | null>(null);
@@ -527,6 +529,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
     if (amt <= 0) return;
     const trimmedAddress = manualAddress.trim();
     const trimmedSource = manualSource.trim();
+    const trimmedOrderComment = manualOrderComment.trim();
     onAddEntry({
       date: selectedDate,
       amount: amt,
@@ -534,882 +537,918 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
         manualSummary.trim() || tr(lang, 'Запись вручную', 'Adăugat manual'),
       ...(trimmedAddress ? { address: trimmedAddress } : {}),
       ...(trimmedSource ? { source: trimmedSource } : {}),
+      ...(trimmedOrderComment ? { orderComment: trimmedOrderComment } : {}),
     });
     setManualAmount('');
     setManualSummary('');
     setManualAddress('');
     setManualSource('');
+    setManualOrderComment('');
     setShowManualForm(false);
   };
 
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-3.5 pb-24 lg:pb-12 space-y-4">
-      {/* Top Compact KPI Summary: Merged Month Card + Compact Year Card Below */}
-      <div className="space-y-2.5">
-        {/* Merged Selected Month Card */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold text-slate-500">
-                {monthNames[viewMonth]} {viewYear}
+      {/* 1. Блок дохода за выбранный месяц */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-slate-500">
+              {monthNames[viewMonth]} {viewYear}
+            </div>
+            <div className="mt-0.5 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums leading-tight">
+              {formatMoney(monthStats.total)} {cur}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-500">
+                {tr(lang, 'Средний заказ', 'Medie comandă')}
               </div>
-              <div className="mt-0.5 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums leading-tight">
-                {formatMoney(monthStats.total)} {cur}
+              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {formatMoney(monthStats.avgPerOrder)} {cur}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
-              <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 px-2.5 py-1.5">
-                <div className="text-[11px] font-medium text-slate-600">
-                  {tr(lang, 'В день (календ.)', 'Media pe zi')}
-                </div>
-                <div className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
-                  {formatMoney(monthStats.avgPerCalendarDay)} {cur}
-                </div>
+            <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-600">
+                {tr(lang, 'В день (календ.)', 'Media pe zi')}
               </div>
-
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
-                <div className="text-[11px] font-medium text-slate-500">
-                  {tr(lang, 'Средний заказ', 'Medie comandă')}
-                </div>
-                <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                  {formatMoney(monthStats.avgPerOrder)} {cur}
-                </div>
+              <div className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
+                {formatMoney(monthStats.avgPerCalendarDay)} {cur}
               </div>
+            </div>
 
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
-                <div className="text-[11px] font-medium text-slate-500">
-                  {tr(lang, 'Заказов', 'Comenzi')}
-                </div>
-                <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                  {monthStats.count}
-                </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-500">
+                {tr(lang, 'Заказов', 'Comenzi')}
               </div>
+              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {monthStats.count}
+              </div>
+            </div>
 
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
-                <div className="text-[11px] font-medium text-slate-500">
-                  {tr(lang, 'Рабочих дн.', 'Zile lucr.')}
-                </div>
-                <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                  {monthStats.activeDays}
-                  {monthStats.calendarDays > 0
-                    ? `/${monthStats.calendarDays}`
-                    : ''}
-                </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-500">
+                {tr(lang, 'Рабочих дн.', 'Zile lucr.')}
+              </div>
+              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {monthStats.activeDays}
+                {monthStats.calendarDays > 0
+                  ? `/${monthStats.calendarDays}`
+                  : ''}
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Compact Year Summary Card Below */}
-        <section className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-xs font-semibold text-slate-500">
-              {tr(lang, `Итого за ${viewYear} год`, `Total anul ${viewYear}`)}
-            </span>
-            <span className="font-mono text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums">
-              {formatMoney(yearStats.total)} {cur}
-            </span>
-          </div>
-          <div className="text-xs text-slate-600 font-medium">
-            {yearStats.calendarDays > 0
-              ? tr(
-                  lang,
-                  `${yearStats.count} заказ. · ${formatMoney(yearStats.avgPerCalendarDay)} ${cur}/день (${yearStats.calendarDays} дн.)`,
-                  `${yearStats.count} comenzi · ${formatMoney(yearStats.avgPerCalendarDay)} ${cur}/zi (${yearStats.calendarDays} zile)`
-                )
-              : tr(lang, '0 записей за год', '0 înregistrări pe an')}
-          </div>
-        </section>
-      </div>
+      {/* 2. Блок дохода за год */}
+      <section className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-xs font-semibold text-slate-500">
+            {tr(lang, `Итого за ${viewYear} год`, `Total anul ${viewYear}`)}
+          </span>
+          <span className="font-mono text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums">
+            {formatMoney(yearStats.total)} {cur}
+          </span>
+        </div>
+        <div className="text-xs text-slate-600 font-medium">
+          {yearStats.calendarDays > 0
+            ? tr(
+                lang,
+                `${yearStats.count} заказ. · ${formatMoney(yearStats.avgPerCalendarDay)} ${cur}/день (${yearStats.calendarDays} дн.)`,
+                `${yearStats.count} comenzi · ${formatMoney(yearStats.avgPerCalendarDay)} ${cur}/zi (${yearStats.calendarDays} zile)`
+              )
+            : tr(lang, '0 записей за год', '0 înregistrări pe an')}
+        </div>
+      </section>
 
-      {/* Unified Month View (Calendar / Daily Chart Switcher) + Selected Day Details */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
-          {/* Header with Month Navigation + Mode Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handlePrevMonth}
-                aria-label={tr(lang, 'Предыдущий месяц', 'Luna precedentă')}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <h2 className="min-w-[130px] text-center text-sm sm:text-base font-bold text-slate-900">
-                {monthNames[viewMonth]} {viewYear}
-              </h2>
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                aria-label={tr(lang, 'Следующий месяц', 'Luna următoare')}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
+      {/* 3. Блок заказов за сегодняшний (или выбранный) день */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3.5">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <CalendarIcon className="h-4 w-4 text-slate-500 shrink-0" />
+            <h3 className="text-base font-bold text-slate-900 truncate">
+              {selectedDate === todayISO
+                ? tr(
+                    lang,
+                    `Заказы за сегодня · ${formatDateRU(selectedDate)}`,
+                    `Comenzile de azi · ${formatDateRU(selectedDate)}`
+                  )
+                : tr(
+                    lang,
+                    `Заказы за ${formatDateRU(selectedDate)}`,
+                    `Comenzile din ${formatDateRU(selectedDate)}`
+                  )}
+            </h3>
+            {selectedDate !== todayISO && (
               <button
                 type="button"
                 onClick={handleGoToday}
-                className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                className="min-h-[28px] rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
               >
-                {tr(lang, 'Сегодня', 'Azi')}
+                {tr(lang, 'К сегодня', 'La azi')}
               </button>
-            </div>
-
-            {/* Segmented Mode Switcher: Календарь / График дней */}
-            <div
-              role="group"
-              aria-label={tr(lang, 'Режим просмотра месяца', 'Mod vizualizare lună')}
-              className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5"
-            >
-              <button
-                type="button"
-                onClick={() => setMonthViewMode('calendar')}
-                aria-pressed={monthViewMode === 'calendar'}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
-                  monthViewMode === 'calendar'
-                    ? 'bg-slate-900 text-[#FACC15] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <CalendarIcon className="h-3.5 w-3.5" />
-                <span>{tr(lang, 'Календарь', 'Calendar')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMonthViewMode('chart')}
-                aria-pressed={monthViewMode === 'chart'}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
-                  monthViewMode === 'chart'
-                    ? 'bg-slate-900 text-[#FACC15] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <BarChart3 className="h-3.5 w-3.5" />
-                <span>{tr(lang, 'График дней', 'Grafic zile')}</span>
-              </button>
-            </div>
+            )}
           </div>
+          <span className="font-mono text-base font-extrabold text-emerald-700 tabular-nums shrink-0">
+            {formatMoney(selectedDayInfo.total)} {cur}
+          </span>
+        </div>
 
-          {monthViewMode === 'calendar' ? (
-            <div>
-              <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-400 pb-1.5">
-                {weekdays.map((wd) => (
-                  <div key={wd}>{wd}</div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-7 gap-1">
-                {calendarCells.map((cell, idx) => {
-                  if (!cell.day || !cell.iso) {
-                    return <div key={`empty-${idx}`} className="h-12 sm:h-14" />;
-                  }
-
-                  const dayData = byDate.get(cell.iso);
-                  const isSelected = cell.iso === selectedDate;
-                  const isToday = cell.iso === todayISO;
-                  const hasIncome = !!dayData && dayData.total > 0;
-
-                  return (
-                    <button
-                      key={cell.iso}
-                      type="button"
-                      onClick={() => setSelectedDate(cell.iso!)}
-                      className={`flex h-12 sm:h-14 flex-col items-center justify-between rounded-xl p-1.5 transition-colors ${
-                        isSelected
-                          ? 'bg-slate-900 text-white'
-                          : hasIncome
-                            ? 'bg-emerald-50 text-slate-900 hover:bg-emerald-100/80'
-                            : 'bg-slate-50/60 text-slate-700 hover:bg-slate-100'
-                      } ${isToday && !isSelected ? 'ring-1 ring-amber-600' : ''}`}
-                    >
-                      <span
-                        className={`text-xs font-bold ${
-                          isSelected
-                            ? 'text-white'
-                            : isToday
-                              ? 'text-amber-700'
-                              : 'text-slate-700'
-                        }`}
-                      >
-                        {cell.day}
-                      </span>
-
-                      {hasIncome ? (
-                        <span
-                          className={`font-mono text-[10px] sm:text-[11px] font-bold tabular-nums leading-none truncate max-w-full ${
-                            isSelected ? 'text-emerald-300' : 'text-emerald-800'
-                          }`}
-                        >
-                          {formatMoney(dayData.total)}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-transparent select-none">
-                          0
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {/* Selected Day Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
-                  <span>{tr(lang, 'Выбранный день:', 'Ziua selectată:')}</span>
-                  <strong className="font-mono text-slate-900">
-                    {formatDateRU(selectedDate)}
-                  </strong>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-slate-600">
-                    {selectedDayInfo.items.length}{' '}
-                    {tr(lang, 'заказ.', 'comenzi')}
-                  </span>
-                </div>
-                <span className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
-                  {formatMoney(selectedDayInfo.total)} {cur}
-                </span>
-              </div>
-
-              <div className="h-52 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={dailyChartData}
-                    margin={{ top: 8, right: 6, left: 6, bottom: 0 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke="#E2E8F0"
-                    />
-                    <XAxis
-                      dataKey="day"
-                      tick={{ fontSize: 11, fill: '#64748B' }}
-                      tickLine={false}
-                      axisLine={{ stroke: '#E2E8F0' }}
-                      interval="preserveStartEnd"
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11, fill: '#64748B' }}
-                      tickLine={false}
-                      axisLine={false}
-                      width={60}
-                    />
-                    <Tooltip
-                      cursor={{ fill: '#F1F5F9' }}
-                      content={({ active, payload }) => {
-                        if (!active || !payload?.length) return null;
-                        const row = payload[0].payload as {
-                          iso: string;
-                          amount: number;
-                        };
-                        return (
-                          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md text-xs">
-                            <div className="font-semibold text-slate-600">
-                              {formatDateRU(row.iso)}
-                            </div>
-                            <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                              {formatMoney(row.amount)} {cur}
-                            </div>
-                          </div>
-                        );
-                      }}
-                    />
-                    <Bar
-                      dataKey="amount"
-                      radius={[4, 4, 0, 0]}
-                      onClick={(_data, index) => {
-                        const target = dailyChartData[index];
-                        if (target?.iso) {
-                          setSelectedDate(target.iso);
-                        }
-                      }}
-                      className="cursor-pointer"
-                    >
-                      {dailyChartData.map((entry) => (
-                        <Cell
-                          key={entry.iso}
-                          fill={
-                            entry.iso === selectedDate
-                              ? '#0F172A'
-                              : entry.amount > 0
-                                ? '#047857'
-                                : '#E2E8F0'
-                          }
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Selected Day Details */}
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3.5">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <CalendarIcon className="h-4 w-4 text-slate-500 shrink-0" />
-              <h3 className="text-base font-bold text-slate-900 truncate">
-                {formatDateRU(selectedDate)}
-              </h3>
-            </div>
-            <span className="font-mono text-base font-extrabold text-emerald-700 tabular-nums shrink-0">
-              {formatMoney(selectedDayInfo.total)} {cur}
-            </span>
+        {selectedDayInfo.items.length === 0 ? (
+          <div className="py-4 text-center text-sm text-slate-500">
+            {selectedDate === todayISO
+              ? tr(
+                  lang,
+                  'За сегодня пока нет записей о доходе.',
+                  'Nu există încă înregistrări de venit pentru azi.'
+                )
+              : tr(
+                  lang,
+                  'За этот день пока нет записей о доходе.',
+                  'Nu există încă înregistrări de venit pentru această zi.'
+                )}
           </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {selectedDayInfo.items.map((item) => {
+              const addressText = item.address?.trim() || '';
+              const sourceText = item.source?.trim() || '';
+              const orderCommentText = item.orderComment?.trim() || '';
+              const tipsShareValue =
+                item.tipsPerLoader ??
+                (item.tipsTotal && item.tipsTotal > 0
+                  ? Math.round(
+                      item.tipsTotal / Math.max(1, item.loadersCount ?? 1)
+                    )
+                  : 0);
 
-          {selectedDayInfo.items.length === 0 ? (
-            <div className="py-5 text-center text-sm text-slate-500">
-              {tr(
-                lang,
-                'За этот день пока нет записей о доходе.',
-                'Nu există încă înregistrări de venit pentru această zi.'
-              )}
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {selectedDayInfo.items.map((item) => {
-                const addressText = item.address?.trim() || '';
-                const sourceText = item.source?.trim() || '';
-                const orderCommentText = item.orderComment?.trim() || '';
-                const tipsShareValue =
-                  item.tipsPerLoader ??
-                  (item.tipsTotal && item.tipsTotal > 0
-                    ? Math.round(
-                        item.tipsTotal / Math.max(1, item.loadersCount ?? 1)
-                      )
-                    : 0);
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 py-2.5"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-sm font-semibold text-slate-900 break-words">
+                      {formatIncomeEntrySummary(item, lang)}
+                    </div>
 
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-start justify-between gap-3 py-2.5"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="text-sm font-semibold text-slate-900 break-words">
-                        {formatIncomeEntrySummary(item, lang)}
+                    {(addressText || sourceText) && (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                        {addressText && (
+                          <span className="inline-flex items-center gap-1 text-slate-700 font-medium break-words">
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>{addressText}</span>
+                          </span>
+                        )}
+                        {sourceText &&
+                          (() => {
+                            const color = getSourceTagColor(sourceText);
+                            return (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${color.badgeClass}`}
+                              >
+                                <Tag
+                                  className={`h-3 w-3 shrink-0 ${color.iconClass}`}
+                                />
+                                <span>{sourceText}</span>
+                              </span>
+                            );
+                          })()}
                       </div>
+                    )}
 
-                      {(addressText || sourceText) && (
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-                          {addressText && (
-                            <span className="inline-flex items-center gap-1 text-slate-700 font-medium break-words">
-                              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                              <span>{addressText}</span>
-                            </span>
-                          )}
-                          {sourceText &&
-                            (() => {
-                              const color = getSourceTagColor(sourceText);
-                              return (
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${color.badgeClass}`}
-                                >
-                                  <Tag
-                                    className={`h-3 w-3 shrink-0 ${color.iconClass}`}
-                                  />
-                                  <span>{sourceText}</span>
-                                </span>
-                              );
-                            })()}
-                        </div>
-                      )}
+                    {(item.doubleRateEnabled ||
+                      item.suburbEnabled ||
+                      item.roofAccessEnabled) && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {item.doubleRateEnabled && (
+                          <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            {tr(lang, 'Тариф ×2', 'Tarif ×2')}
+                          </span>
+                        )}
+                        {item.suburbEnabled && (
+                          <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                            {tr(lang, 'Пригород', 'Suburbie')}
+                          </span>
+                        )}
+                        {item.roofAccessEnabled && (
+                          <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                            {tr(lang, 'Крыша', 'Acoperiș')}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
-                      {(item.doubleRateEnabled ||
-                        item.suburbEnabled ||
-                        item.roofAccessEnabled) && (
-                        <div className="flex flex-wrap items-center gap-1">
-                          {item.doubleRateEnabled && (
-                            <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                              {tr(lang, 'Тариф ×2', 'Tarif ×2')}
-                            </span>
-                          )}
-                          {item.suburbEnabled && (
-                            <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                              {tr(lang, 'Пригород', 'Suburbie')}
-                            </span>
-                          )}
-                          {item.roofAccessEnabled && (
-                            <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                              {tr(lang, 'Крыша', 'Acoperiș')}
-                            </span>
-                          )}
-                        </div>
-                      )}
+                    <div className="text-xs text-slate-500">
+                      {item.orderTotal
+                        ? tr(
+                            lang,
+                            `Заказ целиком: ${formatMoney(item.orderTotal)} ${cur}`,
+                            `Total comandă: ${formatMoney(item.orderTotal)} ${cur}`
+                          )
+                        : tr(lang, 'Добавлено вручную', 'Adăugat manual')}
+                    </div>
 
-                      <div className="text-xs text-slate-500">
-                        {item.orderTotal
+                    {tipsShareValue > 0 && (
+                      <div className="text-xs font-semibold text-emerald-700">
+                        {tr(lang, 'Чаевые', 'Bacșiș')}: +
+                        {formatMoney(tipsShareValue)} {cur}/{personUnit}
+                        {item.tipsTotal && item.tipsTotal > tipsShareValue
                           ? tr(
                               lang,
-                              `Заказ целиком: ${formatMoney(item.orderTotal)} ${cur}`,
-                              `Total comandă: ${formatMoney(item.orderTotal)} ${cur}`
+                              ` (всего ${formatMoney(item.tipsTotal)} ${cur})`,
+                              ` (total ${formatMoney(item.tipsTotal)} ${cur})`
                             )
-                          : tr(lang, 'Добавлено вручную', 'Adăugat manual')}
+                          : ''}
                       </div>
+                    )}
 
-                      {tipsShareValue > 0 && (
-                        <div className="text-xs font-semibold text-emerald-700">
-                          {tr(lang, 'Чаевые', 'Bacșiș')}: +
-                          {formatMoney(tipsShareValue)} {cur}/{personUnit}
-                          {item.tipsTotal && item.tipsTotal > tipsShareValue
-                            ? tr(
-                                lang,
-                                ` (всего ${formatMoney(item.tipsTotal)} ${cur})`,
-                                ` (total ${formatMoney(item.tipsTotal)} ${cur})`
-                              )
-                            : ''}
-                        </div>
-                      )}
-
-                      {orderCommentText && (
-                        <div className="text-xs text-slate-500 break-words">
+                    {orderCommentText && (
+                      <div className="flex items-start gap-1.5 rounded-lg border border-slate-200/70 bg-slate-50/90 px-2 py-1 text-[11px] text-slate-600">
+                        <FileText className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                        <span className="line-clamp-2 break-words leading-snug">
                           {orderCommentText}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="mr-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
-                        +{formatMoney(item.amount)} {cur}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setEditingEntry(item)}
-                        aria-label={tr(
-                          lang,
-                          'Редактировать запись',
-                          'Editează înregistrarea'
-                        )}
-                        title={tr(lang, 'Редактировать', 'Editează')}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteEntry(item.id)}
-                        aria-label={tr(
-                          lang,
-                          'Удалить запись',
-                          'Șterge înregistrarea'
-                        )}
-                        title={tr(lang, 'Удалить', 'Șterge')}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                        </span>
+                      </div>
+                    )}
                   </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="mr-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                      +{formatMoney(item.amount)} {cur}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingEntry(item)}
+                      aria-label={tr(
+                        lang,
+                        'Редактировать запись',
+                        'Editează înregistrarea'
+                      )}
+                      title={tr(lang, 'Редактировать', 'Editează')}
+                      className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteEntry(item.id)}
+                      aria-label={tr(
+                        lang,
+                        'Удалить запись',
+                        'Șterge înregistrarea'
+                      )}
+                      title={tr(lang, 'Удалить', 'Șterge')}
+                      className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {!showManualForm ? (
+          <button
+            type="button"
+            onClick={() => setShowManualForm(true)}
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+          >
+            <Plus className="h-4 w-4" />
+            <span>
+              {tr(
+                lang,
+                'Добавить запись вручную',
+                'Adaugă înregistrare manual'
+              )}
+            </span>
+          </button>
+        ) : (
+          <form
+            onSubmit={handleManualSubmit}
+            className="space-y-2.5 border-t border-slate-100 pt-3"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                required
+                value={manualAmount}
+                onChange={(e) => setManualAmount(e.target.value)}
+                placeholder={tr(lang, 'Сумма, лей', 'Sumă, lei')}
+                className="h-11 rounded-xl border border-slate-300 px-3 font-mono text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={manualSummary}
+                onChange={(e) => setManualSummary(e.target.value)}
+                placeholder={tr(
+                  lang,
+                  'Описание (напр. Переезд)',
+                  'Descriere (ex. Mutare)'
+                )}
+                className="h-11 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <AddressAutocompleteInput
+                lang={lang}
+                value={manualAddress}
+                onChange={setManualAddress}
+                suggestions={addressSuggestions}
+                onDeleteSuggestion={onDeleteAddressSuggestion}
+                placeholder={tr(
+                  lang,
+                  'Адрес (напр. Дачия 50)',
+                  'Adresă (ex. Dacia 50)'
+                )}
+                inputClassName="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+              />
+              <SourceInputWithTags
+                lang={lang}
+                value={manualSource}
+                onChange={setManualSource}
+                sourceTags={sourceTags}
+                placeholder={tr(
+                  lang,
+                  'От кого / источник',
+                  'De la cine / sursă'
+                )}
+                inputClassName="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+              />
+            </div>
+
+            <input
+              type="text"
+              maxLength={500}
+              value={manualOrderComment}
+              onChange={(e) => setManualOrderComment(e.target.value)}
+              placeholder={tr(
+                lang,
+                'Заметка / нюансы (необязательно)',
+                'Notă / detalii (opțional)'
+              )}
+              aria-label={tr(lang, 'Заметка', 'Notă')}
+              className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+            />
+
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                className="min-h-[42px] flex-1 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                {tr(lang, 'Сохранить', 'Salvează')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowManualForm(false)}
+                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {tr(lang, 'Отмена', 'Anulează')}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      {/* 4. Блок дней месяца («Календарь / График дней») */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
+        {/* Header with Month Navigation + Mode Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              aria-label={tr(lang, 'Предыдущий месяц', 'Luna precedentă')}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <h2 className="min-w-[130px] text-center text-sm sm:text-base font-bold text-slate-900">
+              {monthNames[viewMonth]} {viewYear}
+            </h2>
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              aria-label={tr(lang, 'Следующий месяц', 'Luna următoare')}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleGoToday}
+              className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              {tr(lang, 'Сегодня', 'Azi')}
+            </button>
+          </div>
+
+          {/* Segmented Mode Switcher: Календарь / График дней */}
+          <div
+            role="group"
+            aria-label={tr(lang, 'Режим просмотра месяца', 'Mod vizualizare lună')}
+            className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setMonthViewMode('calendar')}
+              aria-pressed={monthViewMode === 'calendar'}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
+                monthViewMode === 'calendar'
+                  ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <CalendarIcon className="h-3.5 w-3.5" />
+              <span>{tr(lang, 'Календарь', 'Calendar')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMonthViewMode('chart')}
+              aria-pressed={monthViewMode === 'chart'}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
+                monthViewMode === 'chart'
+                  ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              <span>{tr(lang, 'График дней', 'Grafic zile')}</span>
+            </button>
+          </div>
+        </div>
+
+        {monthViewMode === 'calendar' ? (
+          <div>
+            <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-400 pb-1.5">
+              {weekdays.map((wd) => (
+                <div key={wd}>{wd}</div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1">
+              {calendarCells.map((cell, idx) => {
+                if (!cell.day || !cell.iso) {
+                  return <div key={`empty-${idx}`} className="h-12 sm:h-14" />;
+                }
+
+                const dayData = byDate.get(cell.iso);
+                const isSelected = cell.iso === selectedDate;
+                const isToday = cell.iso === todayISO;
+                const hasIncome = !!dayData && dayData.total > 0;
+
+                return (
+                  <button
+                    key={cell.iso}
+                    type="button"
+                    onClick={() => setSelectedDate(cell.iso!)}
+                    className={`flex h-12 sm:h-14 flex-col items-center justify-between rounded-xl p-1.5 transition-colors ${
+                      isSelected
+                        ? 'bg-slate-900 text-white'
+                        : hasIncome
+                          ? 'bg-emerald-50 text-slate-900 hover:bg-emerald-100/80'
+                          : 'bg-slate-50/60 text-slate-700 hover:bg-slate-100'
+                    } ${isToday && !isSelected ? 'ring-1 ring-amber-600' : ''}`}
+                  >
+                    <span
+                      className={`text-xs font-bold ${
+                        isSelected
+                          ? 'text-white'
+                          : isToday
+                            ? 'text-amber-700'
+                            : 'text-slate-700'
+                      }`}
+                    >
+                      {cell.day}
+                    </span>
+
+                    {hasIncome ? (
+                      <span
+                        className={`font-mono text-[10px] sm:text-[11px] font-bold tabular-nums leading-none truncate max-w-full ${
+                          isSelected ? 'text-emerald-300' : 'text-emerald-800'
+                        }`}
+                      >
+                        {formatMoney(dayData.total)}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-transparent select-none">
+                        0
+                      </span>
+                    )}
+                  </button>
                 );
               })}
             </div>
-          )}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {/* Selected Day Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
+                <span>{tr(lang, 'Выбранный день:', 'Ziua selectată:')}</span>
+                <strong className="font-mono text-slate-900">
+                  {formatDateRU(selectedDate)}
+                </strong>
+                <span className="text-slate-400">·</span>
+                <span className="text-slate-600">
+                  {selectedDayInfo.items.length}{' '}
+                  {tr(lang, 'заказ.', 'comenzi')}
+                </span>
+              </div>
+              <span className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
+                {formatMoney(selectedDayInfo.total)} {cur}
+              </span>
+            </div>
 
-          {!showManualForm ? (
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={dailyChartData}
+                  margin={{ top: 8, right: 6, left: 6, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#E2E8F0"
+                  />
+                  <XAxis
+                    dataKey="day"
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    tickLine={false}
+                    axisLine={{ stroke: '#E2E8F0' }}
+                    interval="preserveStartEnd"
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    tickLine={false}
+                    axisLine={false}
+                    width={60}
+                  />
+                  <Tooltip
+                    cursor={{ fill: '#F1F5F9' }}
+                    content={({ active, payload }) => {
+                      if (!active || !payload?.length) return null;
+                      const row = payload[0].payload as {
+                        iso: string;
+                        amount: number;
+                      };
+                      return (
+                        <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md text-xs">
+                          <div className="font-semibold text-slate-600">
+                            {formatDateRU(row.iso)}
+                          </div>
+                          <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                            {formatMoney(row.amount)} {cur}
+                          </div>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Bar
+                    dataKey="amount"
+                    radius={[4, 4, 0, 0]}
+                    onClick={(_data, index) => {
+                      const target = dailyChartData[index];
+                      if (target?.iso) {
+                        setSelectedDate(target.iso);
+                      }
+                    }}
+                    className="cursor-pointer"
+                  >
+                    {dailyChartData.map((entry) => (
+                      <Cell
+                        key={entry.iso}
+                        fill={
+                          entry.iso === selectedDate
+                            ? '#0F172A'
+                            : entry.amount > 0
+                              ? '#047857'
+                              : '#E2E8F0'
+                        }
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 5. Блок аналитики месяца и тренда недели */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-bold text-slate-900">
+            {tr(
+              lang,
+              'Аналитика месяца и тренд недели',
+              'Analiză lună și tendință săptămână'
+            )}
+          </h3>
+          <span className="text-[11px] font-semibold text-slate-400">
+            {tr(lang, 'личный доход', 'venit propriu')}
+          </span>
+        </div>
+
+        {/* Working Days Classification (> 0 lei only) */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-slate-700">
+              {tr(
+                lang,
+                `Рабочие дни за ${monthNames[viewMonth].toLowerCase()}`,
+                `Zile lucrătoare în ${monthNames[viewMonth].toLowerCase()}`
+              )}
+            </span>
+            <span className="text-slate-500">
+              {monthStats.activeDays} {tr(lang, 'дн.', 'zile')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold text-rose-800">
+                  {tr(lang, 'Слабые', 'Slabe')}
+                </div>
+                <div className="text-[10px] text-rose-700/80 font-mono">
+                  1–500 {cur}
+                </div>
+              </div>
+              <span className="font-mono text-base font-extrabold text-rose-900 tabular-nums">
+                {monthAnalytics.weak}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold text-amber-900">
+                  {tr(lang, 'Средние', 'Medii')}
+                </div>
+                <div className="text-[10px] text-amber-800/80 font-mono">
+                  501–999 {cur}
+                </div>
+              </div>
+              <span className="font-mono text-base font-extrabold text-amber-950 tabular-nums">
+                {monthAnalytics.medium}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold text-sky-900">
+                  {tr(lang, 'Хорошие', 'Bune')}
+                </div>
+                <div className="text-[10px] text-sky-800/80 font-mono">
+                  1000–1499 {cur}
+                </div>
+              </div>
+              <span className="font-mono text-base font-extrabold text-sky-950 tabular-nums">
+                {monthAnalytics.good}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold text-emerald-900">
+                  {tr(lang, 'Отличные', 'Excelente')}
+                </div>
+                <div className="text-[10px] text-emerald-800/80 font-mono">
+                  ≥ 1500 {cur}
+                </div>
+              </div>
+              <span className="font-mono text-base font-extrabold text-emerald-950 tabular-nums">
+                {monthAnalytics.excellent}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Best Day of Month & Average per Order */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {monthAnalytics.bestDay ? (
             <button
               type="button"
-              onClick={() => setShowManualForm(true)}
-              className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+              onClick={() => setSelectedDate(monthAnalytics.bestDay!.iso)}
+              className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-orange-50/70 px-3 py-2 text-left hover:bg-orange-100/70 transition-colors"
             >
-              <Plus className="h-4 w-4" />
-              <span>
-                {tr(
-                  lang,
-                  'Добавить запись вручную',
-                  'Adaugă înregistrare manual'
-                )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-1 text-[11px] font-bold text-amber-900">
+                  <Award className="h-3.5 w-3.5 shrink-0" />
+                  <span>{tr(lang, 'Лучший день', 'Cea mai bună zi')}</span>
+                </div>
+                <div className="font-mono text-xs font-semibold text-slate-700">
+                  {formatDateRU(monthAnalytics.bestDay.iso)}
+                </div>
+              </div>
+              <span className="font-mono text-sm font-extrabold text-amber-900 tabular-nums shrink-0">
+                {formatMoney(monthAnalytics.bestDay.total)} {cur}
               </span>
             </button>
           ) : (
-            <form
-              onSubmit={handleManualSubmit}
-              className="space-y-2.5 border-t border-slate-100 pt-3"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  required
-                  value={manualAmount}
-                  onChange={(e) => setManualAmount(e.target.value)}
-                  placeholder={tr(lang, 'Сумма, лей', 'Sumă, lei')}
-                  className="h-11 rounded-xl border border-slate-300 px-3 font-mono text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={manualSummary}
-                  onChange={(e) => setManualSummary(e.target.value)}
-                  placeholder={tr(
-                    lang,
-                    'Описание (напр. Переезд)',
-                    'Descriere (ex. Mutare)'
-                  )}
-                  className="h-11 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <AddressAutocompleteInput
-                  lang={lang}
-                  value={manualAddress}
-                  onChange={setManualAddress}
-                  suggestions={addressSuggestions}
-                  onDeleteSuggestion={onDeleteAddressSuggestion}
-                  placeholder={tr(
-                    lang,
-                    'Адрес (напр. Дачия 50)',
-                    'Adresă (ex. Dacia 50)'
-                  )}
-                  inputClassName="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-                />
-                <SourceInputWithTags
-                  lang={lang}
-                  value={manualSource}
-                  onChange={setManualSource}
-                  sourceTags={sourceTags}
-                  placeholder={tr(
-                    lang,
-                    'От кого / источник',
-                    'De la cine / sursă'
-                  )}
-                  inputClassName="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="submit"
-                  className="min-h-[42px] flex-1 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                >
-                  {tr(lang, 'Сохранить', 'Salvează')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowManualForm(false)}
-                  className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  {tr(lang, 'Отмена', 'Anulează')}
-                </button>
-              </div>
-            </form>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              {tr(lang, 'Лучший день: —', 'Cea mai bună zi: —')}
+            </div>
           )}
-        </section>
-      </div>
 
-      {/* Month Analytics & Strict Mon-Sun Week Trend + 12-Month Yearly Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Month Analytics & Week Trend */}
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="text-[11px] font-semibold text-slate-600">
+              {tr(lang, 'Средний с заказа', 'Mediu per comandă')}
+            </div>
+            <span className="font-mono text-sm font-extrabold text-slate-900 tabular-nums shrink-0">
+              {formatMoney(monthStats.avgPerOrder)} {cur}
+            </span>
+          </div>
+        </div>
+
+        {/* Week Trend (Strict Mon–Sun) */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-700">
+              {tr(lang, 'Тренд недели (Пн–Вс)', 'Tendință săptămână (Lu–Du)')}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-xs font-extrabold tabular-nums ${
+                weekTrend.diff > 0
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : weekTrend.diff < 0
+                    ? 'bg-red-100 text-red-700'
+                    : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              {weekTrend.diff > 0 ? (
+                <TrendingUp className="h-3.5 w-3.5" />
+              ) : weekTrend.diff < 0 ? (
+                <TrendingDown className="h-3.5 w-3.5" />
+              ) : null}
+              {weekTrend.diff > 0 ? '+' : ''}
+              {formatMoney(weekTrend.diff)} {cur} (
+              {weekTrend.diff > 0 ? '+' : ''}
+              {weekTrend.pct}%)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-0.5 text-xs">
+            <div>
+              <div className="text-[11px] text-slate-500">
+                {tr(lang, 'Эта неделя', 'Săptămâna curentă')} (
+                {weekTrend.currRangeLabel})
+              </div>
+              <div className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
+                {formatMoney(weekTrend.currentTotal)} {cur}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-500">
+                {tr(lang, 'Прошлая', 'Precedenta')} ({weekTrend.prevRangeLabel})
+              </div>
+              <div className="font-mono text-sm font-bold text-slate-700 tabular-nums">
+                {formatMoney(weekTrend.prevTotal)} {cur}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Блок «Доход по 12 месяцам» */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
+        <div className="flex items-center justify-between gap-2 pb-2.5">
+          <div>
             <h3 className="text-base font-bold text-slate-900">
               {tr(
                 lang,
-                'Аналитика месяца и тренд недели',
-                'Analiză lună și tendință săptămână'
+                'Доход по 12 месяцам года',
+                'Venit pe cele 12 luni ale anului'
               )}
             </h3>
-            <span className="text-[11px] font-semibold text-slate-400">
-              {tr(lang, 'личный доход', 'venit propriu')}
+            <p className="text-xs text-slate-500">
+              {tr(
+                lang,
+                `Сравнение заработка за ${viewYear} год`,
+                `Comparația venitului pentru anul ${viewYear}`
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewYear((y) => y - 1)}
+              aria-label={tr(lang, 'Предыдущий год', 'Anul precedent')}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="min-w-[48px] text-center font-mono text-sm font-bold text-slate-900">
+              {viewYear}
+            </span>
+            <button
+              type="button"
+              onClick={() => setViewYear((y) => y + 1)}
+              aria-label={tr(lang, 'Следующий год', 'Anul următor')}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Selected Month Strip */}
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-orange-50/75 px-3 py-2 text-xs">
+          <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+            <span>{tr(lang, 'Выбранный месяц:', 'Luna selectată:')}</span>
+            <strong className="text-slate-950">
+              {monthNames[viewMonth]} {viewYear}
+            </strong>
+            <span className="text-slate-400">·</span>
+            <span className="text-slate-600">
+              {monthStats.count} {tr(lang, 'заказ.', 'comenzi')}
             </span>
           </div>
+          <span className="font-mono text-sm font-extrabold text-amber-800 tabular-nums">
+            {formatMoney(selectedYearMonthAmount)} {cur}
+          </span>
+        </div>
 
-          {/* Week Trend (Strict Mon–Sun) */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-700">
-                {tr(lang, 'Тренд недели (Пн–Вс)', 'Tendință săptămână (Lu–Du)')}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-xs font-extrabold tabular-nums ${
-                  weekTrend.diff > 0
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : weekTrend.diff < 0
-                      ? 'bg-red-100 text-red-700'
-                      : 'bg-slate-200 text-slate-700'
-                }`}
-              >
-                {weekTrend.diff > 0 ? (
-                  <TrendingUp className="h-3.5 w-3.5" />
-                ) : weekTrend.diff < 0 ? (
-                  <TrendingDown className="h-3.5 w-3.5" />
-                ) : null}
-                {weekTrend.diff > 0 ? '+' : ''}
-                {formatMoney(weekTrend.diff)} {cur} (
-                {weekTrend.diff > 0 ? '+' : ''}
-                {weekTrend.pct}%)
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-0.5 text-xs">
-              <div>
-                <div className="text-[11px] text-slate-500">
-                  {tr(lang, 'Эта неделя', 'Săptămâna curentă')} (
-                  {weekTrend.currRangeLabel})
-                </div>
-                <div className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
-                  {formatMoney(weekTrend.currentTotal)} {cur}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-slate-500">
-                  {tr(lang, 'Прошлая', 'Precedenta')} ({weekTrend.prevRangeLabel})
-                </div>
-                <div className="font-mono text-sm font-bold text-slate-700 tabular-nums">
-                  {formatMoney(weekTrend.prevTotal)} {cur}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Working Days Classification (> 0 lei only) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-slate-700">
-                {tr(
-                  lang,
-                  `Рабочие дни за ${monthNames[viewMonth].toLowerCase()}`,
-                  `Zile lucrătoare în ${monthNames[viewMonth].toLowerCase()}`
-                )}
-              </span>
-              <span className="text-slate-500">
-                {monthStats.activeDays} {tr(lang, 'дн.', 'zile')}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2">
-              <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 px-2.5 py-1.5 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[11px] font-bold text-rose-800">
-                    {tr(lang, 'Слабые', 'Slabe')}
-                  </div>
-                  <div className="text-[10px] text-rose-700/80 font-mono">
-                    1–500 {cur}
-                  </div>
-                </div>
-                <span className="font-mono text-base font-extrabold text-rose-900 tabular-nums">
-                  {monthAnalytics.weak}
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[11px] font-bold text-amber-900">
-                    {tr(lang, 'Средние', 'Medii')}
-                  </div>
-                  <div className="text-[10px] text-amber-800/80 font-mono">
-                    501–999 {cur}
-                  </div>
-                </div>
-                <span className="font-mono text-base font-extrabold text-amber-950 tabular-nums">
-                  {monthAnalytics.medium}
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 px-2.5 py-1.5 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[11px] font-bold text-sky-900">
-                    {tr(lang, 'Хорошие', 'Bune')}
-                  </div>
-                  <div className="text-[10px] text-sky-800/80 font-mono">
-                    1000–1499 {cur}
-                  </div>
-                </div>
-                <span className="font-mono text-base font-extrabold text-sky-950 tabular-nums">
-                  {monthAnalytics.good}
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-1.5 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[11px] font-bold text-emerald-900">
-                    {tr(lang, 'Отличные', 'Excelente')}
-                  </div>
-                  <div className="text-[10px] text-emerald-800/80 font-mono">
-                    ≥ 1500 {cur}
-                  </div>
-                </div>
-                <span className="font-mono text-base font-extrabold text-emerald-950 tabular-nums">
-                  {monthAnalytics.excellent}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Best Day of Month & Average per Order */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-100 pt-2.5">
-            {monthAnalytics.bestDay ? (
-              <button
-                type="button"
-                onClick={() => setSelectedDate(monthAnalytics.bestDay!.iso)}
-                className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-orange-50/70 px-3 py-2 text-left hover:bg-orange-100/70 transition-colors"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-[11px] font-bold text-amber-900">
-                    <Award className="h-3.5 w-3.5 shrink-0" />
-                    <span>{tr(lang, 'Лучший день', 'Cea mai bună zi')}</span>
-                  </div>
-                  <div className="font-mono text-xs font-semibold text-slate-700">
-                    {formatDateRU(monthAnalytics.bestDay.iso)}
-                  </div>
-                </div>
-                <span className="font-mono text-sm font-extrabold text-amber-900 tabular-nums shrink-0">
-                  {formatMoney(monthAnalytics.bestDay.total)} {cur}
-                </span>
-              </button>
-            ) : (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
-                {tr(lang, 'Лучший день: —', 'Cea mai bună zi: —')}
-              </div>
-            )}
-
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-              <div className="text-[11px] font-semibold text-slate-600">
-                {tr(lang, 'Средний с заказа', 'Mediu per comandă')}
-              </div>
-              <span className="font-mono text-sm font-extrabold text-slate-900 tabular-nums shrink-0">
-                {formatMoney(monthStats.avgPerOrder)} {cur}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {/* 12 Months Chart */}
-        <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
-          <div className="flex items-center justify-between gap-2 pb-2.5">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">
-                {tr(
-                  lang,
-                  'Доход по 12 месяцам года',
-                  'Venit pe cele 12 luni ale anului'
-                )}
-              </h3>
-              <p className="text-xs text-slate-500">
-                {tr(
-                  lang,
-                  `Сравнение заработка за ${viewYear} год`,
-                  `Comparația venitului pentru anul ${viewYear}`
-                )}
-              </p>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewYear((y) => y - 1)}
-                aria-label={tr(lang, 'Предыдущий год', 'Anul precedent')}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="min-w-[48px] text-center font-mono text-sm font-bold text-slate-900">
-                {viewYear}
-              </span>
-              <button
-                type="button"
-                onClick={() => setViewYear((y) => y + 1)}
-                aria-label={tr(lang, 'Следующий год', 'Anul următor')}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Selected Month Strip */}
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-orange-50/75 px-3 py-2 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-              <span>{tr(lang, 'Выбранный месяц:', 'Luna selectată:')}</span>
-              <strong className="text-slate-950">
-                {monthNames[viewMonth]} {viewYear}
-              </strong>
-              <span className="text-slate-400">·</span>
-              <span className="text-slate-600">
-                {monthStats.count} {tr(lang, 'заказ.', 'comenzi')}
-              </span>
-            </div>
-            <span className="font-mono text-sm font-extrabold text-amber-800 tabular-nums">
-              {formatMoney(selectedYearMonthAmount)} {cur}
-            </span>
-          </div>
-
-          <div className="h-52 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={monthlyChartData}
-                margin={{ top: 8, right: 6, left: 6, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#E2E8F0"
-                />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11, fill: '#64748B' }}
-                  tickLine={false}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#64748B' }}
-                  tickLine={false}
-                  axisLine={false}
-                  width={60}
-                />
-                <Tooltip
-                  cursor={{ fill: '#F1F5F9' }}
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const row = payload[0].payload as {
-                      monthIndex: number;
-                      amount: number;
-                    };
-                    return (
-                      <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md text-xs">
-                        <div className="font-semibold text-slate-600">
-                          {monthNames[row.monthIndex]} {viewYear}
-                        </div>
-                        <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                          {formatMoney(row.amount)} {cur}
-                        </div>
+        <div className="h-52 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={monthlyChartData}
+              margin={{ top: 8, right: 6, left: 6, bottom: 0 }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke="#E2E8F0"
+              />
+              <XAxis
+                dataKey="name"
+                tick={{ fontSize: 11, fill: '#64748B' }}
+                tickLine={false}
+                axisLine={{ stroke: '#E2E8F0' }}
+              />
+              <YAxis
+                tick={{ fontSize: 11, fill: '#64748B' }}
+                tickLine={false}
+                axisLine={false}
+                width={60}
+              />
+              <Tooltip
+                cursor={{ fill: '#F1F5F9' }}
+                content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const row = payload[0].payload as {
+                    monthIndex: number;
+                    amount: number;
+                  };
+                  return (
+                    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md text-xs">
+                      <div className="font-semibold text-slate-600">
+                        {monthNames[row.monthIndex]} {viewYear}
                       </div>
-                    );
-                  }}
-                />
-                <Bar
-                  dataKey="amount"
-                  radius={[4, 4, 0, 0]}
-                  onClick={(_data, index) => {
-                    const target = monthlyChartData[index];
-                    if (typeof target?.monthIndex === 'number') {
-                      setViewMonth(target.monthIndex);
+                      <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                        {formatMoney(row.amount)} {cur}
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+              <Bar
+                dataKey="amount"
+                radius={[4, 4, 0, 0]}
+                onClick={(_data, index) => {
+                  const target = monthlyChartData[index];
+                  if (typeof target?.monthIndex === 'number') {
+                    setViewMonth(target.monthIndex);
+                  }
+                }}
+                className="cursor-pointer"
+              >
+                {monthlyChartData.map((entry) => (
+                  <Cell
+                    key={entry.name}
+                    fill={
+                      entry.monthIndex === viewMonth
+                        ? '#D97706'
+                        : entry.amount > 0
+                          ? '#0F172A'
+                          : '#E2E8F0'
                     }
-                  }}
-                  className="cursor-pointer"
-                >
-                  {monthlyChartData.map((entry) => (
-                    <Cell
-                      key={entry.name}
-                      fill={
-                        entry.monthIndex === viewMonth
-                          ? '#D97706'
-                          : entry.amount > 0
-                            ? '#0F172A'
-                            : '#E2E8F0'
-                      }
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      </div>
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
 
       {/* Backup & Data Protection */}
       {/* Google Account Cloud Sync */}

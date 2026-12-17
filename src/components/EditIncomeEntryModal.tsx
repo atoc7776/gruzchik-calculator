@@ -924,19 +924,27 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
               </div>
             </div>
 
-            {editState.orderComment.trim().length > 0 && (
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-500">
-                  {tr(lang, 'Заметка (предыдущий формат)', 'Notă (format vechi)')}
-                </span>
-                <input
-                  type="text"
-                  value={editState.orderComment}
-                  onChange={(e) => updateCalc({ orderComment: e.target.value })}
-                  className={inputClass}
-                />
-              </label>
-            )}
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-slate-600">
+                {tr(
+                  lang,
+                  'Заметка / нюансы (необязательно)',
+                  'Notă / detalii (opțional)'
+                )}
+              </span>
+              <input
+                type="text"
+                maxLength={500}
+                value={editState.orderComment}
+                onChange={(e) => updateCalc({ orderComment: e.target.value })}
+                placeholder={tr(
+                  lang,
+                  'Этаж, код двери, детали заказа...',
+                  'Etaj, cod ușă, detalii comandă...'
+                )}
+                className={inputClass}
+              />
+            </label>
 
             {/* Recalculated Preview */}
             <div className="rounded-xl bg-slate-900 text-white p-3.5 flex items-center justify-between gap-3">
@@ -1186,19 +1194,27 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             </div>
           </div>
 
-          {manualOrderComment.trim().length > 0 && (
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-500">
-                {tr(lang, 'Заметка (предыдущий формат)', 'Notă (format vechi)')}
-              </span>
-              <input
-                type="text"
-                value={manualOrderComment}
-                onChange={(e) => setManualOrderComment(e.target.value)}
-                className={inputClass}
-              />
-            </label>
-          )}
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold text-slate-600">
+              {tr(
+                lang,
+                'Заметка / нюансы (необязательно)',
+                'Notă / detalii (opțional)'
+              )}
+            </span>
+            <input
+              type="text"
+              maxLength={500}
+              value={manualOrderComment}
+              onChange={(e) => setManualOrderComment(e.target.value)}
+              placeholder={tr(
+                lang,
+                'Этаж, код двери, детали заказа...',
+                'Etaj, cod ușă, detalii comandă...'
+              )}
+              className={inputClass}
+            />
+          </label>
 
           <div className="flex items-center gap-3 pb-safe">
             <button
