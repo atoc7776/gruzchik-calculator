@@ -66,7 +66,10 @@ import {
   tr,
   WEEKDAYS_BY_LANG,
 } from '../utils/i18n';
-import { getSourceTagColor } from '../utils/sourceTagColors';
+import {
+  computeSourceBreakdown,
+  getSourceTagColor,
+} from '../utils/sourceTagColors';
 
 interface IncomeDiaryViewProps {
   lang: AppLanguage;
@@ -166,6 +169,9 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   const [selectedDate, setSelectedDate] = useState(todayISO);
   const [monthViewMode, setMonthViewMode] = useState<'calendar' | 'chart'>(
     'calendar'
+  );
+  const [sourceStatsPeriod, setSourceStatsPeriod] = useState<'month' | 'year'>(
+    'month'
   );
 
   // Manual entry form
@@ -475,6 +481,16 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
 
   const selectedDayInfo = byDate.get(selectedDate) ?? { total: 0, items: [] };
   const selectedYearMonthAmount = monthlyChartData[viewMonth]?.amount ?? 0;
+
+  const sourceBreakdown = useMemo(() => {
+    const prefix = sourceStatsPeriod === 'month' ? monthPrefix : yearPrefix;
+    return computeSourceBreakdown(
+      entries,
+      prefix,
+      tr(lang, 'Без тега', 'Fără etichetă'),
+      sourceTags
+    );
+  }, [entries, sourceStatsPeriod, monthPrefix, yearPrefix, lang, sourceTags]);
 
   const restorePreviewStats = useMemo(() => {
     if (!pendingRestore) return null;
@@ -1451,6 +1467,135 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </BarChart>
           </ResponsiveContainer>
         </div>
+      </section>
+
+      {/* 7. Компактный аналитический блок «По источникам / тегам» */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-base font-bold text-slate-900">
+              {tr(lang, 'По источникам / тегам', 'După surse / etichete')}
+            </h3>
+            <p className="text-xs text-slate-500">
+              {sourceStatsPeriod === 'month'
+                ? `${monthNames[viewMonth]} ${viewYear}`
+                : tr(lang, `${viewYear} год`, `Anul ${viewYear}`)}{' '}
+              · {sourceBreakdown.totalCount}{' '}
+              {tr(lang, 'заказ.', 'comenzi')} ·{' '}
+              <span className="font-mono font-semibold text-slate-700 tabular-nums">
+                {formatMoney(sourceBreakdown.totalAmount)} {cur}
+              </span>
+            </p>
+          </div>
+
+          <div
+            role="group"
+            aria-label={tr(
+              lang,
+              'Период статистики по источникам',
+              'Perioadă statistici surse'
+            )}
+            className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setSourceStatsPeriod('month')}
+              aria-pressed={sourceStatsPeriod === 'month'}
+              className={`min-h-[32px] rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
+                sourceStatsPeriod === 'month'
+                  ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tr(lang, 'Месяц', 'Lună')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceStatsPeriod('year')}
+              aria-pressed={sourceStatsPeriod === 'year'}
+              className={`min-h-[32px] rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
+                sourceStatsPeriod === 'year'
+                  ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tr(lang, 'Год', 'An')}
+            </button>
+          </div>
+        </div>
+
+        {sourceBreakdown.rows.length === 0 ? (
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 py-4 text-center text-xs text-slate-500">
+            {tr(
+              lang,
+              'Нет записей о доходе за выбранный период.',
+              'Nu există înregistrări de venit pentru perioada selectată.'
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {sourceBreakdown.rows.map((row) => {
+              const color = row.isUntagged ? null : getSourceTagColor(row.label);
+              const barColorClass = color ? color.dotClass : 'bg-slate-400';
+              const widthPct = Math.max(2, Math.min(100, row.pctTenths / 10));
+
+              return (
+                <div
+                  key={row.key}
+                  className="rounded-xl border border-slate-100 bg-slate-50/60 px-2.5 py-2 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold truncate max-w-[170px] sm:max-w-xs ${
+                          color
+                            ? color.badgeClass
+                            : 'border-slate-200 bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <Tag
+                          className={`h-3 w-3 shrink-0 ${
+                            color ? color.iconClass : 'text-slate-400'
+                          }`}
+                        />
+                        <span className="truncate">{row.label}</span>
+                      </span>
+                      <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">
+                        {row.count} {tr(lang, 'зак.', 'com.')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline gap-2 shrink-0">
+                      <span className="font-mono text-xs font-extrabold text-slate-900 tabular-nums">
+                        {formatMoney(row.amount)} {cur}
+                      </span>
+                      <span className="min-w-[42px] text-right font-mono text-[11px] font-bold text-slate-600 tabular-nums">
+                        {row.percentLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
+                    <div
+                      className={`h-full rounded-full transition-all ${barColorClass}`}
+                      style={{ width: `${widthPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+              <span>
+                {tr(lang, 'Итого за период', 'Total perioadă')} ·{' '}
+                {sourceBreakdown.totalCount} {tr(lang, 'заказ.', 'comenzi')}
+              </span>
+              <span className="font-mono font-bold text-slate-800 tabular-nums">
+                {formatMoney(sourceBreakdown.totalAmount)} {cur} · 100%
+              </span>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Backup & Data Protection */}

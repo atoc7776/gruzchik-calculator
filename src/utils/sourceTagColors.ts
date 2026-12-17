@@ -1,3 +1,5 @@
+import { IncomeEntry } from '../types/calculator';
+
 export interface SourceTagColorStyle {
   badgeClass: string;
   chipClass: string;
@@ -94,4 +96,127 @@ export function getSourceTagColor(tag: string): SourceTagColorStyle {
   }
   const index = hashStringFNV1a(normalized) % SOURCE_TAG_PALETTE.length;
   return SOURCE_TAG_PALETTE[index];
+}
+
+export interface SourceBreakdownRow {
+  key: string;
+  label: string;
+  isUntagged: boolean;
+  amount: number;
+  count: number;
+  pctTenths: number;
+  percentLabel: string;
+}
+
+export interface SourceBreakdownResult {
+  rows: SourceBreakdownRow[];
+  totalAmount: number;
+  totalCount: number;
+}
+
+export function computeSourceBreakdown(
+  entries: IncomeEntry[],
+  datePrefix: string,
+  untaggedLabel: string,
+  knownTags: string[] = []
+): SourceBreakdownResult {
+  const canonicalByLower = new Map<string, string>();
+  for (const tag of knownTags) {
+    const clean = tag.trim();
+    if (clean) {
+      canonicalByLower.set(clean.toLowerCase(), clean);
+    }
+  }
+
+  const groups = new Map<
+    string,
+    { label: string; isUntagged: boolean; amount: number; count: number }
+  >();
+
+  let totalAmount = 0;
+  let totalCount = 0;
+
+  for (const entry of entries) {
+    if (!entry.date.startsWith(datePrefix) || entry.amount <= 0) continue;
+
+    const rawSource = entry.source?.trim() ?? '';
+    const isUntagged = rawSource.length === 0;
+    const key = isUntagged ? '__untagged__' : rawSource.toLowerCase();
+    const displayLabel = isUntagged
+      ? untaggedLabel
+      : canonicalByLower.get(key) ?? rawSource;
+
+    const existing = groups.get(key);
+    if (existing) {
+      existing.amount += entry.amount;
+      existing.count += 1;
+    } else {
+      groups.set(key, {
+        label: displayLabel,
+        isUntagged,
+        amount: entry.amount,
+        count: 1,
+      });
+    }
+
+    totalAmount += entry.amount;
+    totalCount += 1;
+  }
+
+  if (groups.size === 0 || totalAmount <= 0) {
+    return { rows: [], totalAmount: 0, totalCount: 0 };
+  }
+
+  const sorted = Array.from(groups.entries())
+    .map(([key, val]) => ({ key, ...val }))
+    .sort((a, b) => {
+      if (b.amount !== a.amount) return b.amount - a.amount;
+      if (b.count !== a.count) return b.count - a.count;
+      if (a.isUntagged !== b.isUntagged) return a.isUntagged ? 1 : -1;
+      return a.label.localeCompare(b.label);
+    });
+
+  // Largest-remainder rounding to 0.1% (tenths = 1000) so shares always sum to 100%
+  const rawItems = sorted.map((item, idx) => {
+    const exact = (item.amount / totalAmount) * 1000;
+    const floored = Math.floor(exact);
+    return {
+      idx,
+      floored,
+      remainder: exact - floored,
+      amount: item.amount,
+    };
+  });
+
+  let remainderUnits =
+    1000 - rawItems.reduce((acc, item) => acc + item.floored, 0);
+
+  const byRemainder = [...rawItems].sort((a, b) => {
+    if (b.remainder !== a.remainder) return b.remainder - a.remainder;
+    return b.amount - a.amount;
+  });
+
+  const tenths = rawItems.map((r) => r.floored);
+  for (let i = 0; i < remainderUnits && i < byRemainder.length; i++) {
+    tenths[byRemainder[i].idx] += 1;
+  }
+
+  const rows: SourceBreakdownRow[] = sorted.map((item, idx) => {
+    const pctTenths = tenths[idx];
+    const percentLabel =
+      pctTenths % 10 === 0
+        ? `${pctTenths / 10}%`
+        : `${(pctTenths / 10).toFixed(1)}%`;
+    return {
+      key: item.key,
+      label: item.label,
+      isUntagged: item.isUntagged,
+      amount: item.amount,
+      count: item.count,
+      pctTenths,
+      percentLabel,
+    };
+  });
+
+  return { rows, totalAmount, totalCount };
 }
