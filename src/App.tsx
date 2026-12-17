@@ -723,6 +723,7 @@ export default function App() {
       ...prev,
       selectedDate: preorder.orderDate,
       address: preorder.address.trim(),
+      source: (preorder.source ?? '').trim(),
       orderComment: commentParts.join(' · '),
     }));
     setActiveTab('calculator');
@@ -1136,6 +1137,7 @@ export default function App() {
               preorders={preorders}
               addressSuggestions={addressSuggestions}
               onDeleteAddressSuggestion={handleDeleteAddressSuggestion}
+              sourceTags={sourceTags}
               onSavePreorder={handleSavePreorder}
               onDeletePreorder={handleDeletePreorder}
               onSendToCalculator={handleSendPreorderToCalculator}

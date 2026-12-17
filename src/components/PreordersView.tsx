@@ -8,6 +8,7 @@ import {
   MapPin,
   MessageSquare,
   Pencil,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,13 +16,16 @@ import { AppLanguage, Preorder } from '../types/calculator';
 import { copyTextToClipboard, formatPreorderLabel } from '../utils/alarm';
 import { formatDateRU, getTodayLocalISO } from '../utils/calculations';
 import { tr } from '../utils/i18n';
+import { getSourceTagColor } from '../utils/sourceTagColors';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
+import { SourceInputWithTags } from './SourceInputWithTags';
 
 interface PreordersViewProps {
   lang: AppLanguage;
   preorders: Preorder[];
   addressSuggestions: string[];
   onDeleteAddressSuggestion: (address: string) => void;
+  sourceTags: string[];
   onSavePreorder: (
     draft: Omit<Preorder, 'id' | 'createdAt'>,
     editingId?: string
@@ -51,6 +55,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
   preorders,
   addressSuggestions,
   onDeleteAddressSuggestion,
+  sourceTags,
   onSavePreorder,
   onDeletePreorder,
   onSendToCalculator,
@@ -63,6 +68,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
   const [orderDate, setOrderDate] = useState(tomorrowISO);
   const [orderTime, setOrderTime] = useState('09:00');
   const [address, setAddress] = useState('');
+  const [source, setSource] = useState('');
   const [comment, setComment] = useState('');
 
   const [savedNotice, setSavedNotice] = useState<SavedPreorderNotice | null>(
@@ -108,6 +114,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
     setOrderDate(tomorrowISO);
     setOrderTime('09:00');
     setAddress('');
+    setSource('');
     setComment('');
   };
 
@@ -116,6 +123,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
     if (!orderDate || !orderTime) return;
 
     const cleanAddr = address.trim();
+    const cleanSource = source.trim();
     const cleanComment = comment.trim();
 
     const saved = onSavePreorder(
@@ -123,6 +131,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
         orderDate,
         orderTime,
         address: cleanAddr,
+        ...(cleanSource ? { source: cleanSource } : {}),
         ...(cleanComment ? { comment: cleanComment } : {}),
       },
       editingId ?? undefined
@@ -186,6 +195,7 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
     setOrderDate(item.orderDate);
     setOrderTime(item.orderTime);
     setAddress(item.address);
+    setSource(item.source ?? '');
     setComment(item.comment ?? '');
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -305,6 +315,26 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                 onDeleteSuggestion={onDeleteAddressSuggestion}
                 placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
                 ariaLabel={tr(lang, 'Адрес', 'Adresă')}
+                inputClassName={inputClass}
+              />
+            </div>
+
+            <div className="block space-y-1">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
+                <Tag className="h-3.5 w-3.5 text-slate-400" />
+                {tr(lang, 'От кого / источник', 'De la cine / sursă')}
+              </span>
+              <SourceInputWithTags
+                lang={lang}
+                value={source}
+                onChange={setSource}
+                sourceTags={sourceTags}
+                placeholder={tr(
+                  lang,
+                  'Напр.: имя, диспетчер',
+                  'Ex.: nume, dispecer'
+                )}
+                ariaLabel={tr(lang, 'От кого / источник', 'De la cine / sursă')}
                 inputClassName={inputClass}
               />
             </div>
@@ -481,6 +511,23 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                             {item.address}
                           </div>
                         )}
+                        {item.source?.trim() &&
+                          (() => {
+                            const src = item.source.trim();
+                            const color = getSourceTagColor(src);
+                            return (
+                              <div>
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold ${color.badgeClass}`}
+                                >
+                                  <Tag
+                                    className={`h-3 w-3 shrink-0 ${color.iconClass}`}
+                                  />
+                                  <span>{src}</span>
+                                </span>
+                              </div>
+                            );
+                          })()}
                         {item.comment && (
                           <div className="text-xs text-slate-600 break-words">
                             {item.comment}

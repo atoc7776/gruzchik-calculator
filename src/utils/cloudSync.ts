@@ -707,6 +707,9 @@ function buildPreorderCreatePayload(preorder: Preorder, uid: string): DocumentDa
     updatedAt: serverTimestamp(),
   };
 
+  if (preorder.source && preorder.source.trim()) {
+    payload.source = truncate(preorder.source, 100);
+  }
   if (preorder.comment && preorder.comment.trim()) {
     payload.comment = truncate(preorder.comment, 500);
   }
@@ -733,6 +736,10 @@ function buildPreorderUpdatePayload(preorder: Preorder): DocumentData {
     orderTime,
     alarmTime,
     address,
+    source:
+      preorder.source && preorder.source.trim()
+        ? truncate(preorder.source, 100)
+        : deleteField(),
     comment:
       preorder.comment && preorder.comment.trim()
         ? truncate(preorder.comment, 500)
@@ -764,6 +771,9 @@ export function docToPreorder(data: DocumentData): Preorder | null {
         ? data.clientCreatedAt
         : new Date().toISOString(),
   };
+  if (typeof data.source === 'string' && data.source) {
+    preorder.source = data.source;
+  }
   if (typeof data.comment === 'string' && data.comment) {
     preorder.comment = data.comment;
   }

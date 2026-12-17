@@ -194,6 +194,11 @@
           "minLength": 1,
           "maxLength": 300
         },
+        "source": {
+          "type": "string",
+          "description": "Optional order source / referrer.",
+          "maxLength": 100
+        },
         "comment": {
           "type": "string",
           "description": "Optional cargo details, floors, or contact notes.",

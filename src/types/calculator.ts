@@ -213,6 +213,7 @@ export interface Preorder {
   orderTime: string; // HH:MM
   alarmTime?: string; // Legacy optional HH:MM
   address: string;
+  source?: string; // От кого / источник заказа
   comment?: string;
   createdAt: string; // ISO timestamp
 }

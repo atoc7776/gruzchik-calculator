@@ -3,6 +3,7 @@ import { Check, Pencil, Plus, RotateCcw, Tag, Trash2, X } from 'lucide-react';
 import { AppLanguage, TariffSettings } from '../types/calculator';
 import { DEFAULT_TARIFFS } from '../utils/calculations';
 import { tr } from '../utils/i18n';
+import { getSourceTagColor } from '../utils/sourceTagColors';
 import { NumericInput } from './NumericInput';
 
 interface TariffSettingsModalProps {
@@ -406,9 +407,20 @@ export const TariffSettingsModal: React.FC<TariffSettingsModalProps> = ({
                       </>
                     ) : (
                       <>
-                        <span className="text-xs font-bold text-slate-800 truncate">
-                          {tag}
-                        </span>
+                        {(() => {
+                          const color = getSourceTagColor(tag);
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-bold truncate ${color.badgeClass}`}
+                            >
+                              <span
+                                className={`h-2 w-2 rounded-full shrink-0 ${color.dotClass}`}
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{tag}</span>
+                            </span>
+                          );
+                        })()}
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"

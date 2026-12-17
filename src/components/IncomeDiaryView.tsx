@@ -65,6 +65,7 @@ import {
   tr,
   WEEKDAYS_BY_LANG,
 } from '../utils/i18n';
+import { getSourceTagColor } from '../utils/sourceTagColors';
 
 interface IncomeDiaryViewProps {
   lang: AppLanguage;
@@ -902,12 +903,20 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                               <span>{addressText}</span>
                             </span>
                           )}
-                          {sourceText && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                              <Tag className="h-3 w-3 shrink-0 text-slate-500" />
-                              <span>{sourceText}</span>
-                            </span>
-                          )}
+                          {sourceText &&
+                            (() => {
+                              const color = getSourceTagColor(sourceText);
+                              return (
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${color.badgeClass}`}
+                                >
+                                  <Tag
+                                    className={`h-3 w-3 shrink-0 ${color.iconClass}`}
+                                  />
+                                  <span>{sourceText}</span>
+                                </span>
+                              );
+                            })()}
                         </div>
                       )}
 

@@ -1,5 +1,7 @@
 import React from 'react';
+import { Check } from 'lucide-react';
 import { AppLanguage } from '../types/calculator';
+import { getSourceTagColor } from '../utils/sourceTagColors';
 
 interface SourceInputWithTagsProps {
   lang: AppLanguage;
@@ -42,18 +44,25 @@ export const SourceInputWithTags: React.FC<SourceInputWithTagsProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {sourceTags.map((tag) => {
             const isActive = normalizedCurrent === tag.trim().toLowerCase();
+            const color = getSourceTagColor(tag);
             return (
               <button
                 key={tag}
                 type="button"
                 onClick={() => onChange(isActive ? '' : tag)}
-                className={`min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition-colors ${
-                  isActive
-                    ? 'border-slate-900 bg-slate-900 text-[#FACC15]'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${
+                  isActive ? color.chipActiveClass : color.chipClass
                 }`}
               >
-                {tag}
+                {isActive ? (
+                  <Check className="h-3 w-3 shrink-0" />
+                ) : (
+                  <span
+                    className={`h-2 w-2 rounded-full shrink-0 ${color.dotClass}`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{tag}</span>
               </button>
             );
           })}

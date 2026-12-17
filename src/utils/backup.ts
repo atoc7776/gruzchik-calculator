@@ -548,6 +548,9 @@ export function parseBackupText(
             ? { alarmTime: rec.alarmTime }
             : {}),
           address: typeof rec.address === 'string' ? rec.address : '',
+          ...(typeof rec.source === 'string' && rec.source.trim()
+            ? { source: rec.source.trim().slice(0, 100) }
+            : {}),
           ...(typeof rec.comment === 'string' && rec.comment
             ? { comment: rec.comment }
             : {}),
