@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Calendar,
   Check,
+  ChevronDown,
   FileText,
+  Layers,
   MapPin,
   Moon,
   Package,
@@ -75,6 +77,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const floorUnit = tr(lang, 'эт.', 'et.');
   const pcsUnit = tr(lang, 'шт', 'buc');
   const rollUnit = tr(lang, 'рул.', 'rol.');
+
+  const [showSpecialModes, setShowSpecialModes] = useState(false);
 
   const update = (patch: Partial<CalculatorState>) => {
     onChange((prev) => ({ ...prev, ...patch }));
@@ -259,6 +263,29 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const isHeavyActive =
     state.heavyEnabled && calc.pianoTotal + calc.heavyItemsTotal > 0;
 
+  const specialModesEnabled =
+    state.materialsEnabled || state.roofingEnabled || state.heavyEnabled;
+  const specialActiveSum =
+    calc.materialsTotal +
+    calc.roofingTotal +
+    calc.pianoTotal +
+    calc.heavyItemsTotal;
+  const specialTipsTotal =
+    (state.materialsEnabled ? Math.max(0, state.materialsTips || 0) : 0) +
+    (state.roofingEnabled ? Math.max(0, state.roofingTips || 0) : 0) +
+    (state.heavyEnabled ? Math.max(0, state.heavyTips || 0) : 0);
+  const isSpecialSumPositive = specialActiveSum > 0 || specialTipsTotal > 0;
+  const activeSpecialNames: string[] = [];
+  if (state.materialsEnabled) {
+    activeSpecialNames.push(tr(lang, 'Стройматериалы', 'Materiale'));
+  }
+  if (state.roofingEnabled) {
+    activeSpecialNames.push(tr(lang, 'Рубероид', 'Ruberoid'));
+  }
+  if (state.heavyEnabled) {
+    activeSpecialNames.push(tr(lang, 'Пианино / >80 кг', 'Pianină / >80 kg'));
+  }
+
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-60 lg:pb-10 space-y-4">
       {/* Top Prominent Order Timer (linked strictly to Hourly Work) */}
@@ -271,7 +298,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       />
 
       <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
-        {/* Left Column: 4 Autonomous Work Blocks + Surcharges Panel */}
+        {/* Left Column: Primary Hourly Flow + Conditions + Collapsed Rare Special Modes */}
         <div className="space-y-4 lg:col-span-7">
           {/* 1. Primary Block: Hourly & Walk-up */}
           <section
@@ -954,579 +981,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             )}
           </section>
 
-          {/* 2. Autonomous Block: Building Materials & Debris */}
-          <section
-            className={`rounded-2xl border overflow-hidden transition-colors ${
-              isMaterialsActive
-                ? 'border-amber-300 bg-orange-50/45'
-                : 'border-slate-200 bg-white'
-            }`}
-          >
-            <div
-              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
-                isMaterialsActive
-                  ? 'border-amber-200/80 bg-orange-100/65'
-                  : 'border-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                    isMaterialsActive
-                      ? 'bg-amber-200/75 text-amber-950'
-                      : 'bg-slate-100 text-slate-900'
-                  }`}
-                >
-                  <Package className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-base font-bold text-slate-900 truncate">
-                    {tr(
-                      lang,
-                      'Стройматериалы и мусор',
-                      'Materiale de construcție și moloz'
-                    )}
-                  </h2>
-                  <p className="text-xs text-slate-500 truncate">
-                    {tr(
-                      lang,
-                      'Шт. × этаж × цена за 1 этаж',
-                      'Buc. × etaj × preț per 1 etaj'
-                    )}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {state.materialsEnabled && (
-                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.materialsTotal)} {cur}
-                  </span>
-                )}
-                <ToggleSwitch
-                  checked={state.materialsEnabled}
-                  onChange={(val) => update({ materialsEnabled: val })}
-                  ariaLabel={tr(
-                    lang,
-                    'Включить стройматериалы и вынос мусора',
-                    'Activează materiale de construcție și moloz'
-                  )}
-                />
-              </div>
-            </div>
-
-            {state.materialsEnabled && (
-              <div className="divide-y divide-slate-100 px-4">
-                <div className="py-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <StepperInput
-                    label={tr(lang, 'Количество грузчиков', 'Hamali')}
-                    value={state.materialsLoadersCount}
-                    onChange={(v) => update({ materialsLoadersCount: v })}
-                    min={1}
-                    max={20}
-                    suffix={personUnit}
-                    compact
-                  />
-                  <StepperInput
-                    label={tr(
-                      lang,
-                      'Этаж подъёма / спуска',
-                      'Etaj urcare / coborâre'
-                    )}
-                    value={state.materialsFloor}
-                    onChange={(v) => update({ materialsFloor: v })}
-                    min={1}
-                    max={30}
-                    suffix={floorUnit}
-                    compact
-                  />
-                </div>
-
-                <MaterialRow
-                  lang={lang}
-                  title={tr(lang, 'Мешки до 30 кг', 'Saci până la 30 kg')}
-                  subtitle={tr(
-                    lang,
-                    'Смеси, штукатурка, лёгкий строймусор, кирпичи и т.д.',
-                    'Amestecuri, tencuială, moloz ușor, cărămidă etc.'
-                  )}
-                  floor={state.materialsFloor}
-                  price={state.bags30.price}
-                  qty={state.bags30.qty}
-                  total={calc.bags30Total}
-                  onPriceChange={(price) =>
-                    update({ bags30: { ...state.bags30, price } })
-                  }
-                  onQtyChange={(qty) =>
-                    update({ bags30: { ...state.bags30, qty } })
-                  }
-                />
-
-                <MaterialRow
-                  lang={lang}
-                  title={tr(
-                    lang,
-                    'Мешки от 40 кг и выше',
-                    'Saci de la 40 kg și mai mult'
-                  )}
-                  subtitle={tr(
-                    lang,
-                    'Цемент, тяжёлый мусор',
-                    'Ciment, moloz greu'
-                  )}
-                  floor={state.materialsFloor}
-                  price={state.bags40.price}
-                  qty={state.bags40.qty}
-                  total={calc.bags40Total}
-                  onPriceChange={(price) =>
-                    update({ bags40: { ...state.bags40, price } })
-                  }
-                  onQtyChange={(qty) =>
-                    update({ bags40: { ...state.bags40, qty } })
-                  }
-                />
-
-                <MaterialRow
-                  lang={lang}
-                  title={tr(lang, 'Листы гипсокартона', 'Foi de gips-carton')}
-                  subtitle={tr(
-                    lang,
-                    'Укажите итоговую цену за лист/этаж (с учётом сложности проноса)',
-                    'Indicați prețul final per foaie/etaj (cu dificultatea transportului)'
-                  )}
-                  floor={state.materialsFloor}
-                  price={state.drywall.price}
-                  qty={state.drywall.qty}
-                  total={calc.drywallTotal}
-                  onPriceChange={(price) =>
-                    update({ drywall: { ...state.drywall, price } })
-                  }
-                  onQtyChange={(qty) =>
-                    update({ drywall: { ...state.drywall, qty } })
-                  }
-                />
-
-                <div className="py-3.5">
-                  <EmbeddedTipsSection
-                    lang={lang}
-                    tips={state.materialsTips}
-                    loadersCount={state.materialsLoadersCount}
-                    onTipsChange={(materialsTips) => update({ materialsTips })}
-                    noTopBorder
-                  />
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* 3. Autonomous Block: Roofing (Ruberoid) */}
-          <section
-            className={`rounded-2xl border overflow-hidden transition-colors ${
-              isRoofingActive
-                ? 'border-amber-300 bg-orange-50/45'
-                : 'border-slate-200 bg-white'
-            }`}
-          >
-            <div
-              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
-                isRoofingActive
-                  ? 'border-amber-200/80 bg-orange-100/65'
-                  : 'border-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                    isRoofingActive
-                      ? 'bg-amber-200/75 text-amber-950'
-                      : 'bg-slate-100 text-slate-900'
-                  }`}
-                >
-                  <RuberoidRollIcon className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-base font-bold text-slate-900 truncate">
-                    {tr(lang, 'Рубероид', 'Ruberoid')}
-                  </h2>
-                  <p className="text-xs text-slate-500 truncate">
-                    {tr(
-                      lang,
-                      `${tariffs.roofingPerRollFloorRate} ${cur} за этаж за 1 рулон (с 1-го этажа)`,
-                      `${tariffs.roofingPerRollFloorRate} ${cur} per etaj per 1 rulou (de la et. 1)`
-                    )}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {state.roofingEnabled && (
-                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.roofingTotal)} {cur}
-                  </span>
-                )}
-                <ToggleSwitch
-                  checked={state.roofingEnabled}
-                  onChange={(val) => update({ roofingEnabled: val })}
-                  ariaLabel={tr(
-                    lang,
-                    'Включить расчёт рубероида',
-                    'Activează calculul pentru ruberoid'
-                  )}
-                />
-              </div>
-            </div>
-
-            {state.roofingEnabled && (
-              <div className="p-4 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <StepperInput
-                    label={tr(lang, 'Количество грузчиков', 'Hamali')}
-                    value={state.roofingLoadersCount}
-                    onChange={(v) => update({ roofingLoadersCount: v })}
-                    min={1}
-                    max={20}
-                    suffix={personUnit}
-                    compact
-                  />
-                  <StepperInput
-                    label={tr(lang, 'Количество рулонов', 'Număr de rulouri')}
-                    value={state.rollsCount}
-                    onChange={(v) => update({ rollsCount: v })}
-                    min={0}
-                    max={500}
-                    suffix={rollUnit}
-                    compact
-                  />
-                  <StepperInput
-                    label={tr(lang, 'Этаж подъёма', 'Etaj ridicare')}
-                    value={state.roofingFloor}
-                    onChange={(v) => update({ roofingFloor: v })}
-                    min={1}
-                    max={30}
-                    suffix={floorUnit}
-                    compact
-                  />
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 select-none">
-                    <input
-                      type="checkbox"
-                      checked={state.roofAccessEnabled}
-                      onChange={(e) =>
-                        update({ roofAccessEnabled: e.target.checked })
-                      }
-                      className="h-5 w-5 rounded border-slate-300 accent-slate-900"
-                    />
-                    <div>
-                      <span className="text-sm font-semibold text-slate-800 block">
-                        {tr(
-                          lang,
-                          `Подъём на крышу (+${formatMoney(state.roofAccessFeePerLoader)} ${cur}/${personUnit})`,
-                          `Ridicare pe acoperiș (+${formatMoney(state.roofAccessFeePerLoader)} ${cur}/${personUnit})`
-                        )}
-                      </span>
-                      {state.roofAccessEnabled && (
-                        <span className="text-xs text-slate-500">
-                          {tr(lang, 'Итого за крышу:', 'Total acoperiș:')}{' '}
-                          {state.roofingLoadersCount} {personUnit} ×{' '}
-                          {formatMoney(state.roofAccessFeePerLoader)} ={' '}
-                          <strong className="text-slate-900">
-                            {formatMoney(calc.roofingAccessTotal)} {cur}
-                          </strong>{' '}
-                          {tr(
-                            lang,
-                            '(не удваивается при ×2)',
-                            '(nu se dublează la ×2)'
-                          )}
-                        </span>
-                      )}
-                    </div>
-                  </label>
-
-                  {state.roofAccessEnabled && (
-                    <div className="relative w-36 shrink-0">
-                      <NumericInput
-                        value={state.roofAccessFeePerLoader}
-                        onChange={(roofAccessFeePerLoader) =>
-                          update({ roofAccessFeePerLoader })
-                        }
-                        min={0}
-                        placeholder="100"
-                        ariaLabel={tr(
-                          lang,
-                          'Надбавка за подъём на крышу за человека',
-                          'Adaos ridicare pe acoperiș per persoană'
-                        )}
-                        className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-16 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-                      />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
-                        {cur}/{tr(lang, 'чел', 'pers')}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <EmbeddedTipsSection
-                  lang={lang}
-                  tips={state.roofingTips}
-                  loadersCount={state.roofingLoadersCount}
-                  onTipsChange={(roofingTips) => update({ roofingTips })}
-                />
-              </div>
-            )}
-          </section>
-
-          {/* 4. Autonomous Block: Piano & Heavy > 80kg */}
-          <section
-            className={`rounded-2xl border overflow-hidden transition-colors ${
-              isHeavyActive
-                ? 'border-amber-300 bg-orange-50/45'
-                : 'border-slate-200 bg-white'
-            }`}
-          >
-            <div
-              className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
-                isHeavyActive
-                  ? 'border-amber-200/80 bg-orange-100/65'
-                  : 'border-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                    isHeavyActive
-                      ? 'bg-amber-200/75 text-amber-950'
-                      : 'bg-slate-100 text-slate-900'
-                  }`}
-                >
-                  <Piano className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-base font-bold text-slate-900 truncate">
-                    {tr(
-                      lang,
-                      'Пианино и тяжёлые грузы (>80 кг)',
-                      'Pianină și greutăți (>80 kg)'
-                    )}
-                  </h2>
-                  <p className="text-xs text-slate-500 truncate">
-                    {tr(
-                      lang,
-                      'Пианино, сейфы, холодильники, сборка',
-                      'Pianină, seifuri, frigidere, asamblare'
-                    )}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {state.heavyEnabled && (
-                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {formatMoney(calc.pianoTotal + calc.heavyItemsTotal)} {cur}
-                  </span>
-                )}
-                <ToggleSwitch
-                  checked={state.heavyEnabled}
-                  onChange={(val) => update({ heavyEnabled: val })}
-                  ariaLabel={tr(
-                    lang,
-                    'Включить пианино и тяжёлые грузы',
-                    'Activează pianină și greutăți'
-                  )}
-                />
-              </div>
-            </div>
-
-            {state.heavyEnabled && (
-              <div className="p-4 space-y-4">
-                {/* Independent loaders count inside Block 4 */}
-                <StepperInput
-                  label={tr(lang, 'Количество грузчиков', 'Hamali')}
-                  value={state.heavyLoadersCount}
-                  onChange={(v) => update({ heavyLoadersCount: v })}
-                  min={1}
-                  max={20}
-                  suffix={personUnit}
-                  compact
-                />
-
-                {/* Piano sub-mode */}
-                <div
-                  className={
-                    state.pianoEnabled
-                      ? 'rounded-xl border border-amber-300 bg-orange-50/85 p-3 space-y-3'
-                      : 'border-t border-slate-100 pt-3 space-y-3'
-                  }
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-bold text-slate-900">
-                        {tr(lang, 'Режим «Пианино»', 'Regim «Pianină»')}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {tr(
-                          lang,
-                          `База ${tariffs.pianoBaseRate} ${cur}/место · ${tariffs.pianoFloorRate} ${cur} за этаж`,
-                          `Bază ${tariffs.pianoBaseRate} ${cur}/loc · ${tariffs.pianoFloorRate} ${cur} per etaj`
-                        )}
-                      </div>
-                    </div>
-                    <ToggleSwitch
-                      checked={state.pianoEnabled}
-                      onChange={(val) => update({ pianoEnabled: val })}
-                      ariaLabel={tr(
-                        lang,
-                        'Включить режим пианино',
-                        'Activează regimul pianină'
-                      )}
-                    />
-                  </div>
-
-                  {state.pianoEnabled && (
-                    <div className="space-y-3 pt-1">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <StepperInput
-                          label={tr(lang, 'Норматив (мест)', 'Normă (locuri)')}
-                          value={state.pianoNorm}
-                          onChange={(v) => update({ pianoNorm: v })}
-                          min={1}
-                          max={10}
-                          compact
-                        />
-                        <StepperInput
-                          label={tr(
-                            lang,
-                            'Сумма этажей (всего)',
-                            'Total etaje'
-                          )}
-                          value={state.pianoTotalFloors}
-                          onChange={(v) => update({ pianoTotalFloors: v })}
-                          min={0}
-                          max={60}
-                          suffix={floorUnit}
-                          compact
-                        />
-                      </div>
-
-                      <div className="rounded-xl bg-white/90 border border-amber-200/70 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-                        <span>
-                          {tr(lang, 'База', 'Bază')}{' '}
-                          {formatMoney(calc.pianoBaseTotal)} +{' '}
-                          {tr(lang, 'этажность', 'etaje')}{' '}
-                          {formatMoney(calc.pianoFloorsTotal)} ={' '}
-                          <strong className="text-slate-900">
-                            {formatMoney(calc.pianoTotal)} {cur}
-                          </strong>
-                        </span>
-                        <span className="font-mono font-bold text-amber-800 tabular-nums">
-                          {tr(lang, 'Доля 1 чел.:', 'Partea 1 pers.:')}{' '}
-                          {formatMoney(calc.pianoPerLoader)} {cur}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Heavy items / assembly */}
-                <div className="border-t border-slate-100 pt-3 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900">
-                        {tr(lang, 'Договорные позиции', 'Poziții negociate')}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {tr(
-                          lang,
-                          'Сейфы, холодильники >80 кг, сборка/разборка',
-                          'Seifuri, frigidere >80 kg, asamblare/dezasamblare'
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleAddHeavyItem}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>
-                        {tr(lang, 'Добавить позицию', 'Adaugă poziție')}
-                      </span>
-                    </button>
-                  </div>
-
-                  {state.heavyItems.length > 0 && (
-                    <div className="divide-y divide-slate-100 border-t border-slate-100">
-                      {state.heavyItems.map((item, index) => (
-                        <div
-                          key={item.id}
-                          className={`flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 transition-colors ${
-                            item.price > 0 ? 'bg-orange-50/90 -mx-4 px-4' : ''
-                          }`}
-                        >
-                          <input
-                            type="text"
-                            value={item.title}
-                            onChange={(e) =>
-                              handleUpdateHeavyItem(item.id, {
-                                title: e.target.value,
-                              })
-                            }
-                            placeholder={tr(
-                              lang,
-                              `Позиция ${index + 1} (напр., Сейф 120 кг)`,
-                              `Poziția ${index + 1} (ex., Seif 120 kg)`
-                            )}
-                            className="h-11 flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-                          />
-                          <div className="flex items-center gap-2">
-                            <div className="relative flex-1 sm:w-36 sm:flex-none">
-                              <NumericInput
-                                value={item.price}
-                                onChange={(price) =>
-                                  handleUpdateHeavyItem(item.id, { price })
-                                }
-                                min={0}
-                                emptyWhenZero
-                                placeholder={tr(lang, 'Сумма', 'Sumă')}
-                                ariaLabel={tr(
-                                  lang,
-                                  'Сумма за позицию',
-                                  'Sumă per poziție'
-                                )}
-                                className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-                              />
-                              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                                {cur}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveHeavyItem(item.id)}
-                              aria-label={tr(
-                                lang,
-                                'Удалить позицию',
-                                'Șterge poziția'
-                              )}
-                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-700"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <EmbeddedTipsSection
-                  lang={lang}
-                  tips={state.heavyTips}
-                  loadersCount={state.heavyLoadersCount}
-                  onTipsChange={(heavyTips) => update({ heavyTips })}
-                />
-              </div>
-            )}
-          </section>
-
-          {/* Separate Surcharges & Conditions Panel (directly above bottom totals) */}
+          {/* Surcharges, Conditions, Address, Source & Note (directly below Hourly Work) */}
           <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
             <div className="flex items-center gap-2.5 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-[#FACC15]">
@@ -1707,6 +1162,695 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </label>
               </div>
             </div>
+          </section>
+
+          {/* Compact Collapsible Rare Special Calculations (Materials, Roofing, Piano & Heavy >80kg) */}
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              isSpecialSumPositive
+                ? 'border-amber-300 bg-orange-50/45'
+                : specialModesEnabled
+                  ? 'border-amber-300/80 bg-orange-50/25'
+                  : 'border-slate-200 bg-white'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowSpecialModes((v) => !v)}
+              aria-expanded={showSpecialModes}
+              className={`flex w-full min-h-[52px] items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
+                isSpecialSumPositive || specialModesEnabled
+                  ? 'bg-orange-100/60 hover:bg-orange-100/80'
+                  : 'bg-slate-50/70 hover:bg-slate-100/80'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    isSpecialSumPositive || specialModesEnabled
+                      ? 'bg-amber-200/80 text-amber-950'
+                      : 'bg-slate-200/80 text-slate-700'
+                  }`}
+                >
+                  <Layers className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-slate-900">
+                      {tr(
+                        lang,
+                        'Спецрасчёты / редкие',
+                        'Calcule speciale / rare'
+                      )}
+                    </span>
+                    {(specialModesEnabled || isSpecialSumPositive) && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-300/80 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-950 shrink-0">
+                        <span className="h-1.5 w-1.5 rounded-xs bg-amber-900" />
+                        {tr(lang, 'Активно', 'Activ')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {specialModesEnabled
+                      ? activeSpecialNames.join(' · ')
+                      : tr(
+                          lang,
+                          'Стройматериалы, мусор, рубероид, пианино / >80 кг',
+                          'Materiale, moloz, ruberoid, pianină / >80 kg'
+                        )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {specialActiveSum > 0 ? (
+                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    +{formatMoney(specialActiveSum)} {cur}
+                  </span>
+                ) : specialTipsTotal > 0 ? (
+                  <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
+                    +{formatMoney(specialTipsTotal)} {cur}{' '}
+                    {tr(lang, 'чаев.', 'bacș.')}
+                  </span>
+                ) : specialModesEnabled ? (
+                  <span className="font-mono text-xs font-semibold text-amber-900 tabular-nums">
+                    0 {cur}
+                  </span>
+                ) : null}
+                <ChevronDown
+                  className={`h-4 w-4 text-slate-500 transition-transform duration-200 ${
+                    showSpecialModes ? 'rotate-180' : ''
+                  }`}
+                />
+              </div>
+            </button>
+
+            {showSpecialModes && (
+              <div className="border-t border-slate-200/80 bg-slate-50/50 p-3 space-y-3">
+                {/* 2. Autonomous Block: Building Materials & Debris */}
+                <section
+                  className={`rounded-2xl border overflow-hidden transition-colors ${
+                    isMaterialsActive
+                      ? 'border-amber-300 bg-orange-50/45'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+                      isMaterialsActive
+                        ? 'border-amber-200/80 bg-orange-100/65'
+                        : 'border-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          isMaterialsActive
+                            ? 'bg-amber-200/75 text-amber-950'
+                            : 'bg-slate-100 text-slate-900'
+                        }`}
+                      >
+                        <Package className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="text-base font-bold text-slate-900 truncate">
+                          {tr(
+                            lang,
+                            'Стройматериалы и мусор',
+                            'Materiale de construcție și moloz'
+                          )}
+                        </h2>
+                        <p className="text-xs text-slate-500 truncate">
+                          {tr(
+                            lang,
+                            'Шт. × этаж × цена за 1 этаж',
+                            'Buc. × etaj × preț per 1 etaj'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {state.materialsEnabled && (
+                        <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                          {formatMoney(calc.materialsTotal)} {cur}
+                        </span>
+                      )}
+                      <ToggleSwitch
+                        checked={state.materialsEnabled}
+                        onChange={(val) => update({ materialsEnabled: val })}
+                        ariaLabel={tr(
+                          lang,
+                          'Включить стройматериалы и вынос мусора',
+                          'Activează materiale de construcție și moloz'
+                        )}
+                      />
+                    </div>
+                  </div>
+
+                  {state.materialsEnabled && (
+                    <div className="divide-y divide-slate-100 px-4">
+                      <div className="py-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <StepperInput
+                          label={tr(lang, 'Количество грузчиков', 'Hamali')}
+                          value={state.materialsLoadersCount}
+                          onChange={(v) => update({ materialsLoadersCount: v })}
+                          min={1}
+                          max={20}
+                          suffix={personUnit}
+                          compact
+                        />
+                        <StepperInput
+                          label={tr(
+                            lang,
+                            'Этаж подъёма / спуска',
+                            'Etaj urcare / coborâre'
+                          )}
+                          value={state.materialsFloor}
+                          onChange={(v) => update({ materialsFloor: v })}
+                          min={1}
+                          max={30}
+                          suffix={floorUnit}
+                          compact
+                        />
+                      </div>
+
+                      <MaterialRow
+                        lang={lang}
+                        title={tr(lang, 'Мешки до 30 кг', 'Saci până la 30 kg')}
+                        subtitle={tr(
+                          lang,
+                          'Смеси, штукатурка, лёгкий строймусор, кирпичи и т.д.',
+                          'Amestecuri, tencuială, moloz ușor, cărămidă etc.'
+                        )}
+                        floor={state.materialsFloor}
+                        price={state.bags30.price}
+                        qty={state.bags30.qty}
+                        total={calc.bags30Total}
+                        onPriceChange={(price) =>
+                          update({ bags30: { ...state.bags30, price } })
+                        }
+                        onQtyChange={(qty) =>
+                          update({ bags30: { ...state.bags30, qty } })
+                        }
+                      />
+
+                      <MaterialRow
+                        lang={lang}
+                        title={tr(
+                          lang,
+                          'Мешки от 40 кг и выше',
+                          'Saci de la 40 kg și mai mult'
+                        )}
+                        subtitle={tr(
+                          lang,
+                          'Цемент, тяжёлый мусор',
+                          'Ciment, moloz greu'
+                        )}
+                        floor={state.materialsFloor}
+                        price={state.bags40.price}
+                        qty={state.bags40.qty}
+                        total={calc.bags40Total}
+                        onPriceChange={(price) =>
+                          update({ bags40: { ...state.bags40, price } })
+                        }
+                        onQtyChange={(qty) =>
+                          update({ bags40: { ...state.bags40, qty } })
+                        }
+                      />
+
+                      <MaterialRow
+                        lang={lang}
+                        title={tr(
+                          lang,
+                          'Листы гипсокартона',
+                          'Foi de gips-carton'
+                        )}
+                        subtitle={tr(
+                          lang,
+                          'Укажите итоговую цену за лист/этаж (с учётом сложности проноса)',
+                          'Indicați prețul final per foaie/etaj (cu dificultatea transportului)'
+                        )}
+                        floor={state.materialsFloor}
+                        price={state.drywall.price}
+                        qty={state.drywall.qty}
+                        total={calc.drywallTotal}
+                        onPriceChange={(price) =>
+                          update({ drywall: { ...state.drywall, price } })
+                        }
+                        onQtyChange={(qty) =>
+                          update({ drywall: { ...state.drywall, qty } })
+                        }
+                      />
+
+                      <div className="py-3.5">
+                        <EmbeddedTipsSection
+                          lang={lang}
+                          tips={state.materialsTips}
+                          loadersCount={state.materialsLoadersCount}
+                          onTipsChange={(materialsTips) =>
+                            update({ materialsTips })
+                          }
+                          noTopBorder
+                        />
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* 3. Autonomous Block: Roofing (Ruberoid) */}
+                <section
+                  className={`rounded-2xl border overflow-hidden transition-colors ${
+                    isRoofingActive
+                      ? 'border-amber-300 bg-orange-50/45'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+                      isRoofingActive
+                        ? 'border-amber-200/80 bg-orange-100/65'
+                        : 'border-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          isRoofingActive
+                            ? 'bg-amber-200/75 text-amber-950'
+                            : 'bg-slate-100 text-slate-900'
+                        }`}
+                      >
+                        <RuberoidRollIcon className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="text-base font-bold text-slate-900 truncate">
+                          {tr(lang, 'Рубероид', 'Ruberoid')}
+                        </h2>
+                        <p className="text-xs text-slate-500 truncate">
+                          {tr(
+                            lang,
+                            `${tariffs.roofingPerRollFloorRate} ${cur} за этаж за 1 рулон (с 1-го этажа)`,
+                            `${tariffs.roofingPerRollFloorRate} ${cur} per etaj per 1 rulou (de la et. 1)`
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {state.roofingEnabled && (
+                        <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                          {formatMoney(calc.roofingTotal)} {cur}
+                        </span>
+                      )}
+                      <ToggleSwitch
+                        checked={state.roofingEnabled}
+                        onChange={(val) => update({ roofingEnabled: val })}
+                        ariaLabel={tr(
+                          lang,
+                          'Включить расчёт рубероида',
+                          'Activează calculul pentru ruberoid'
+                        )}
+                      />
+                    </div>
+                  </div>
+
+                  {state.roofingEnabled && (
+                    <div className="p-4 space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <StepperInput
+                          label={tr(lang, 'Количество грузчиков', 'Hamali')}
+                          value={state.roofingLoadersCount}
+                          onChange={(v) => update({ roofingLoadersCount: v })}
+                          min={1}
+                          max={20}
+                          suffix={personUnit}
+                          compact
+                        />
+                        <StepperInput
+                          label={tr(
+                            lang,
+                            'Количество рулонов',
+                            'Număr de rulouri'
+                          )}
+                          value={state.rollsCount}
+                          onChange={(v) => update({ rollsCount: v })}
+                          min={0}
+                          max={500}
+                          suffix={rollUnit}
+                          compact
+                        />
+                        <StepperInput
+                          label={tr(lang, 'Этаж подъёма', 'Etaj ridicare')}
+                          value={state.roofingFloor}
+                          onChange={(v) => update({ roofingFloor: v })}
+                          min={1}
+                          max={30}
+                          suffix={floorUnit}
+                          compact
+                        />
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 select-none">
+                          <input
+                            type="checkbox"
+                            checked={state.roofAccessEnabled}
+                            onChange={(e) =>
+                              update({ roofAccessEnabled: e.target.checked })
+                            }
+                            className="h-5 w-5 rounded border-slate-300 accent-slate-900"
+                          />
+                          <div>
+                            <span className="text-sm font-semibold text-slate-800 block">
+                              {tr(
+                                lang,
+                                `Подъём на крышу (+${formatMoney(state.roofAccessFeePerLoader)} ${cur}/${personUnit})`,
+                                `Ridicare pe acoperiș (+${formatMoney(state.roofAccessFeePerLoader)} ${cur}/${personUnit})`
+                              )}
+                            </span>
+                            {state.roofAccessEnabled && (
+                              <span className="text-xs text-slate-500">
+                                {tr(
+                                  lang,
+                                  'Итого за крышу:',
+                                  'Total acoperiș:'
+                                )}{' '}
+                                {state.roofingLoadersCount} {personUnit} ×{' '}
+                                {formatMoney(state.roofAccessFeePerLoader)} ={' '}
+                                <strong className="text-slate-900">
+                                  {formatMoney(calc.roofingAccessTotal)} {cur}
+                                </strong>{' '}
+                                {tr(
+                                  lang,
+                                  '(не удваивается при ×2)',
+                                  '(nu se dublează la ×2)'
+                                )}
+                              </span>
+                            )}
+                          </div>
+                        </label>
+
+                        {state.roofAccessEnabled && (
+                          <div className="relative w-36 shrink-0">
+                            <NumericInput
+                              value={state.roofAccessFeePerLoader}
+                              onChange={(roofAccessFeePerLoader) =>
+                                update({ roofAccessFeePerLoader })
+                              }
+                              min={0}
+                              placeholder="100"
+                              ariaLabel={tr(
+                                lang,
+                                'Надбавка за подъём на крышу за человека',
+                                'Adaos ridicare pe acoperiș per persoană'
+                              )}
+                              className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-16 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                            />
+                            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
+                              {cur}/{tr(lang, 'чел', 'pers')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <EmbeddedTipsSection
+                        lang={lang}
+                        tips={state.roofingTips}
+                        loadersCount={state.roofingLoadersCount}
+                        onTipsChange={(roofingTips) => update({ roofingTips })}
+                      />
+                    </div>
+                  )}
+                </section>
+
+                {/* 4. Autonomous Block: Piano & Heavy > 80kg */}
+                <section
+                  className={`rounded-2xl border overflow-hidden transition-colors ${
+                    isHeavyActive
+                      ? 'border-amber-300 bg-orange-50/45'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+                      isHeavyActive
+                        ? 'border-amber-200/80 bg-orange-100/65'
+                        : 'border-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          isHeavyActive
+                            ? 'bg-amber-200/75 text-amber-950'
+                            : 'bg-slate-100 text-slate-900'
+                        }`}
+                      >
+                        <Piano className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="text-base font-bold text-slate-900 truncate">
+                          {tr(
+                            lang,
+                            'Пианино и тяжёлые грузы (>80 кг)',
+                            'Pianină și greutăți (>80 kg)'
+                          )}
+                        </h2>
+                        <p className="text-xs text-slate-500 truncate">
+                          {tr(
+                            lang,
+                            'Пианино, сейфы, холодильники, сборка',
+                            'Pianină, seifuri, frigidere, asamblare'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {state.heavyEnabled && (
+                        <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                          {formatMoney(calc.pianoTotal + calc.heavyItemsTotal)}{' '}
+                          {cur}
+                        </span>
+                      )}
+                      <ToggleSwitch
+                        checked={state.heavyEnabled}
+                        onChange={(val) => update({ heavyEnabled: val })}
+                        ariaLabel={tr(
+                          lang,
+                          'Включить пианино и тяжёлые грузы',
+                          'Activează pianină și greutăți'
+                        )}
+                      />
+                    </div>
+                  </div>
+
+                  {state.heavyEnabled && (
+                    <div className="p-4 space-y-4">
+                      {/* Independent loaders count inside Block 4 */}
+                      <StepperInput
+                        label={tr(lang, 'Количество грузчиков', 'Hamali')}
+                        value={state.heavyLoadersCount}
+                        onChange={(v) => update({ heavyLoadersCount: v })}
+                        min={1}
+                        max={20}
+                        suffix={personUnit}
+                        compact
+                      />
+
+                      {/* Piano sub-mode */}
+                      <div
+                        className={
+                          state.pianoEnabled
+                            ? 'rounded-xl border border-amber-300 bg-orange-50/85 p-3 space-y-3'
+                            : 'border-t border-slate-100 pt-3 space-y-3'
+                        }
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <div className="text-sm font-bold text-slate-900">
+                              {tr(lang, 'Режим «Пианино»', 'Regim «Pianină»')}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {tr(
+                                lang,
+                                `База ${tariffs.pianoBaseRate} ${cur}/место · ${tariffs.pianoFloorRate} ${cur} за этаж`,
+                                `Bază ${tariffs.pianoBaseRate} ${cur}/loc · ${tariffs.pianoFloorRate} ${cur} per etaj`
+                              )}
+                            </div>
+                          </div>
+                          <ToggleSwitch
+                            checked={state.pianoEnabled}
+                            onChange={(val) => update({ pianoEnabled: val })}
+                            ariaLabel={tr(
+                              lang,
+                              'Включить режим пианино',
+                              'Activează regimul pianină'
+                            )}
+                          />
+                        </div>
+
+                        {state.pianoEnabled && (
+                          <div className="space-y-3 pt-1">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <StepperInput
+                                label={tr(
+                                  lang,
+                                  'Норматив (мест)',
+                                  'Normă (locuri)'
+                                )}
+                                value={state.pianoNorm}
+                                onChange={(v) => update({ pianoNorm: v })}
+                                min={1}
+                                max={10}
+                                compact
+                              />
+                              <StepperInput
+                                label={tr(
+                                  lang,
+                                  'Сумма этажей (всего)',
+                                  'Total etaje'
+                                )}
+                                value={state.pianoTotalFloors}
+                                onChange={(v) =>
+                                  update({ pianoTotalFloors: v })
+                                }
+                                min={0}
+                                max={60}
+                                suffix={floorUnit}
+                                compact
+                              />
+                            </div>
+
+                            <div className="rounded-xl bg-white/90 border border-amber-200/70 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                              <span>
+                                {tr(lang, 'База', 'Bază')}{' '}
+                                {formatMoney(calc.pianoBaseTotal)} +{' '}
+                                {tr(lang, 'этажность', 'etaje')}{' '}
+                                {formatMoney(calc.pianoFloorsTotal)} ={' '}
+                                <strong className="text-slate-900">
+                                  {formatMoney(calc.pianoTotal)} {cur}
+                                </strong>
+                              </span>
+                              <span className="font-mono font-bold text-amber-800 tabular-nums">
+                                {tr(lang, 'Доля 1 чел.:', 'Partea 1 pers.:')}{' '}
+                                {formatMoney(calc.pianoPerLoader)} {cur}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Heavy items / assembly */}
+                      <div className="border-t border-slate-100 pt-3 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-semibold text-slate-900">
+                              {tr(
+                                lang,
+                                'Договорные позиции',
+                                'Poziții negociate'
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {tr(
+                                lang,
+                                'Сейфы, холодильники >80 кг, сборка/разборка',
+                                'Seifuri, frigidere >80 kg, asamblare/dezasamblare'
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleAddHeavyItem}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
+                          >
+                            <Plus className="h-4 w-4" />
+                            <span>
+                              {tr(lang, 'Добавить позицию', 'Adaugă poziție')}
+                            </span>
+                          </button>
+                        </div>
+
+                        {state.heavyItems.length > 0 && (
+                          <div className="divide-y divide-slate-100 border-t border-slate-100">
+                            {state.heavyItems.map((item, index) => (
+                              <div
+                                key={item.id}
+                                className={`flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 transition-colors ${
+                                  item.price > 0
+                                    ? 'bg-orange-50/90 -mx-4 px-4'
+                                    : ''
+                                }`}
+                              >
+                                <input
+                                  type="text"
+                                  value={item.title}
+                                  onChange={(e) =>
+                                    handleUpdateHeavyItem(item.id, {
+                                      title: e.target.value,
+                                    })
+                                  }
+                                  placeholder={tr(
+                                    lang,
+                                    `Позиция ${index + 1} (напр., Сейф 120 кг)`,
+                                    `Poziția ${index + 1} (ex., Seif 120 kg)`
+                                  )}
+                                  className="h-11 flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                                />
+                                <div className="flex items-center gap-2">
+                                  <div className="relative flex-1 sm:w-36 sm:flex-none">
+                                    <NumericInput
+                                      value={item.price}
+                                      onChange={(price) =>
+                                        handleUpdateHeavyItem(item.id, {
+                                          price,
+                                        })
+                                      }
+                                      min={0}
+                                      emptyWhenZero
+                                      placeholder={tr(lang, 'Сумма', 'Sumă')}
+                                      ariaLabel={tr(
+                                        lang,
+                                        'Сумма за позицию',
+                                        'Sumă per poziție'
+                                      )}
+                                      className="h-11 w-full rounded-xl border border-slate-300 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                                    />
+                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                                      {cur}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRemoveHeavyItem(item.id)
+                                    }
+                                    aria-label={tr(
+                                      lang,
+                                      'Удалить позицию',
+                                      'Șterge poziția'
+                                    )}
+                                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <EmbeddedTipsSection
+                        lang={lang}
+                        tips={state.heavyTips}
+                        loadersCount={state.heavyLoadersCount}
+                        onTipsChange={(heavyTips) => update({ heavyTips })}
+                      />
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
           </section>
 
           <div className="flex justify-end pt-1">
