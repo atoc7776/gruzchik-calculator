@@ -116,3 +116,79 @@ export function saveShiftTimerStart(startedAt: number | null): void {
   }
 }
 
+const SOURCE_TAGS_STORAGE_KEY = 'gruzchik_source_tags_v1';
+const SUPPRESSED_ADDRESSES_STORAGE_KEY = 'gruzchik_suppressed_addresses_v1';
+
+export function sanitizeSourceTagsList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().slice(0, 50);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+export function loadSourceTags(): string[] {
+  try {
+    const raw = localStorage.getItem(SOURCE_TAGS_STORAGE_KEY);
+    if (!raw) return [];
+    return sanitizeSourceTagsList(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveSourceTags(tags: string[]): void {
+  try {
+    localStorage.setItem(
+      SOURCE_TAGS_STORAGE_KEY,
+      JSON.stringify(sanitizeSourceTagsList(tags))
+    );
+  } catch {
+    // Ignore storage quota errors silently
+  }
+}
+
+export function sanitizeSuppressedAddressesList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().slice(0, 300);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+export function loadSuppressedAddresses(): string[] {
+  try {
+    const raw = localStorage.getItem(SUPPRESSED_ADDRESSES_STORAGE_KEY);
+    if (!raw) return [];
+    return sanitizeSuppressedAddressesList(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveSuppressedAddresses(keys: string[]): void {
+  try {
+    localStorage.setItem(
+      SUPPRESSED_ADDRESSES_STORAGE_KEY,
+      JSON.stringify(sanitizeSuppressedAddressesList(keys))
+    );
+  } catch {
+    // Ignore storage quota errors silently
+  }
+}

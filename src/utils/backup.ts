@@ -18,6 +18,8 @@ export interface BackupPayload {
   tariffs?: TariffSettings;
   incomeEntries: IncomeEntry[];
   preorders?: Preorder[];
+  sourceTags?: string[];
+  suppressedAddresses?: string[];
 }
 
 export function loadLastBackupDate(): string | null {
@@ -105,15 +107,21 @@ export async function requestPersistentStorage(): Promise<void> {
 export function buildBackupJson(
   entries: IncomeEntry[],
   tariffs: TariffSettings,
-  preorders?: Preorder[]
+  preorders?: Preorder[],
+  sourceTags?: string[],
+  suppressedAddresses?: string[]
 ): { filename: string; content: string; blob: Blob } {
   const payload: BackupPayload = {
     app: 'tyazhelyj-podschet',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     tariffs,
     incomeEntries: entries,
     ...(preorders && preorders.length > 0 ? { preorders } : {}),
+    ...(sourceTags && sourceTags.length > 0 ? { sourceTags } : {}),
+    ...(suppressedAddresses && suppressedAddresses.length > 0
+      ? { suppressedAddresses }
+      : {}),
   };
   const content = JSON.stringify(payload, null, 2);
   const filename = `tyazhelyj-podschet-backup-${getTodayLocalISO()}.json`;
@@ -135,9 +143,17 @@ function triggerDownload(blob: Blob, filename: string): void {
 export function downloadBackupFile(
   entries: IncomeEntry[],
   tariffs: TariffSettings,
-  preorders?: Preorder[]
+  preorders?: Preorder[],
+  sourceTags?: string[],
+  suppressedAddresses?: string[]
 ): string {
-  const { filename, blob } = buildBackupJson(entries, tariffs, preorders);
+  const { filename, blob } = buildBackupJson(
+    entries,
+    tariffs,
+    preorders,
+    sourceTags,
+    suppressedAddresses
+  );
   triggerDownload(blob, filename);
   const now = new Date().toISOString();
   saveLastBackupDate(now);
@@ -167,9 +183,17 @@ export async function shareOrDownloadBackup(
   entries: IncomeEntry[],
   tariffs: TariffSettings,
   lang: AppLanguage = 'ru',
-  preorders?: Preorder[]
+  preorders?: Preorder[],
+  sourceTags?: string[],
+  suppressedAddresses?: string[]
 ): Promise<{ shared: boolean; timestamp: string }> {
-  const { filename, content } = buildBackupJson(entries, tariffs, preorders);
+  const { filename, content } = buildBackupJson(
+    entries,
+    tariffs,
+    preorders,
+    sourceTags,
+    suppressedAddresses
+  );
   const file = new File([content], filename, { type: 'application/json' });
 
   if (
@@ -196,7 +220,13 @@ export async function shareOrDownloadBackup(
     return { shared: true, timestamp: now };
   }
 
-  const timestamp = downloadBackupFile(entries, tariffs, preorders);
+  const timestamp = downloadBackupFile(
+    entries,
+    tariffs,
+    preorders,
+    sourceTags,
+    suppressedAddresses
+  );
   return { shared: false, timestamp };
 }
 
@@ -216,6 +246,8 @@ export function downloadIncomeCSV(
     tr(lang, 'Описание работ', 'Descrierea lucrărilor'),
     tr(lang, `Моя доля (${cur})`, `Partea mea (${cur})`),
     tr(lang, `Сумма заказа (${cur})`, `Total comandă (${cur})`),
+    tr(lang, 'Адрес', 'Adresă'),
+    tr(lang, 'От кого / источник', 'De la cine / sursă'),
   ];
   const rows = sorted.map((e) => [
     e.date,
@@ -224,6 +256,8 @@ export function downloadIncomeCSV(
     ),
     String(e.amount),
     e.orderTotal ? String(e.orderTotal) : '',
+    escapeCsvCell(e.address?.trim() || ''),
+    escapeCsvCell(e.source?.trim() || ''),
   ]);
   const csvBody = [header.join(';'), ...rows.map((r) => r.join(';'))].join(
     '\r\n'
@@ -242,6 +276,8 @@ export interface ParsedBackup {
   entries: IncomeEntry[];
   tariffs?: TariffSettings;
   preorders?: Preorder[];
+  sourceTags?: string[];
+  suppressedAddresses?: string[];
   format: 'json' | 'csv';
 }
 
@@ -339,6 +375,8 @@ function parseCsvBackupText(rawText: string, lang: AppLanguage): ParsedBackup {
   let summaryIdx = 1;
   let amountIdx = 2;
   let totalIdx = 3;
+  let addressIdx = -1;
+  let sourceIdx = -1;
   let startRow = 0;
 
   const headerLower = rows[0].map((c) => c.trim().toLowerCase());
@@ -379,10 +417,22 @@ function parseCsvBackupText(rawText: string, lang: AppLanguage): ParsedBackup {
           h.includes('suma') ||
           h.includes('amount'))
     );
+    const foundAddress = headerLower.findIndex(
+      (h) => h.includes('адрес') || h.includes('adres') || h.includes('address')
+    );
+    const foundSource = headerLower.findIndex(
+      (h) =>
+        h.includes('от кого') ||
+        h.includes('источник') ||
+        h.includes('surs') ||
+        h.includes('source')
+    );
     if (foundDate >= 0) dateIdx = foundDate;
     if (foundSummary >= 0) summaryIdx = foundSummary;
     if (foundAmount >= 0) amountIdx = foundAmount;
     if (foundTotal >= 0) totalIdx = foundTotal;
+    if (foundAddress >= 0) addressIdx = foundAddress;
+    if (foundSource >= 0) sourceIdx = foundSource;
   }
 
   const entries: IncomeEntry[] = [];
@@ -394,6 +444,8 @@ function parseCsvBackupText(rawText: string, lang: AppLanguage): ParsedBackup {
 
     const summaryRaw = (r[summaryIdx] || '').trim();
     const orderTotal = parseMoneyToken(r[totalIdx]);
+    const addressRaw = addressIdx >= 0 ? (r[addressIdx] || '').trim() : '';
+    const sourceRaw = sourceIdx >= 0 ? (r[sourceIdx] || '').trim() : '';
 
     entries.push({
       id: `csv-${isoDate}-${amount}-${i}-${Math.random().toString(36).slice(2, 6)}`,
@@ -401,6 +453,8 @@ function parseCsvBackupText(rawText: string, lang: AppLanguage): ParsedBackup {
       amount,
       ...(orderTotal !== null && orderTotal > 0 ? { orderTotal } : {}),
       summary: summaryRaw || tr(lang, 'Запись из CSV', 'Importat din CSV'),
+      ...(addressRaw ? { address: addressRaw } : {}),
+      ...(sourceRaw ? { source: sourceRaw } : {}),
       createdAt: `${isoDate}T12:00:00.000Z`,
     });
   }
@@ -532,7 +586,24 @@ export function parseBackupText(
         ? (parsed.tariffs as TariffSettings)
         : undefined;
     const preorders = normalizePreorders(parsed.preorders);
-    return { entries, tariffs, preorders, format: 'json' };
+    const sourceTags = Array.isArray(parsed.sourceTags)
+      ? parsed.sourceTags.filter(
+          (t: unknown): t is string => typeof t === 'string'
+        )
+      : undefined;
+    const suppressedAddresses = Array.isArray(parsed.suppressedAddresses)
+      ? parsed.suppressedAddresses.filter(
+          (t: unknown): t is string => typeof t === 'string'
+        )
+      : undefined;
+    return {
+      entries,
+      tariffs,
+      preorders,
+      sourceTags,
+      suppressedAddresses,
+      format: 'json',
+    };
   }
 
   throw new Error(

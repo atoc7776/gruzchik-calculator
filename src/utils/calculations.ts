@@ -51,6 +51,9 @@ export function createInitialCalculatorState(
     walkUpHours: 1,
     walkUpMinutes: 0,
     walkUpSynced: true,
+    hourlyHeavyEnabled: false,
+    hourlyHeavySurcharge: 0,
+    hourlyHeavyComment: '',
     hourlyTips: 0,
     hourlyTipsComment: '',
 
@@ -83,6 +86,8 @@ export function createInitialCalculatorState(
 
     doubleRateEnabled: false,
     suburbEnabled: false,
+    address: '',
+    source: '',
     orderComment: '',
   };
 }
@@ -187,6 +192,7 @@ export function calculateOrder(
   let elevatorMinutes = 0;
   let paidFloors = 0;
   let walkUpTotal = 0;
+  let hourlyHeavyTotal = 0;
   let hourlyTotal = 0;
   let hourlyPerLoader = 0;
   let hourlyMemberTotals: number[] = [];
@@ -196,6 +202,12 @@ export function calculateOrder(
   const isIndividualHourly = Boolean(state.hourlyIndividualEnabled);
 
   if (state.hourlyEnabled) {
+    if (state.hourlyHeavyEnabled) {
+      hourlyHeavyTotal = Math.round(
+        Math.max(0, state.hourlyHeavySurcharge || 0)
+      );
+    }
+
     if (isIndividualHourly) {
       paidFloors = state.walkUpEnabled ? Math.max(0, state.walkUpFloor - 5) : 0;
       const manualWalkUpRaw = Math.max(
@@ -211,6 +223,7 @@ export function calculateOrder(
       let maxRaw = 0;
       let maxBilled = 0;
       let maxWalkUpBilled = 0;
+      const heavyPerLoaderExact = hourlyHeavyTotal / hourlyLoaders;
 
       for (let i = 0; i < hourlyLoaders; i++) {
         const dur = state.hourlyMemberDurations?.[i];
@@ -220,9 +233,9 @@ export function calculateOrder(
         if (mRaw > maxRaw) maxRaw = mRaw;
 
         if (mRaw <= 0) {
-          hourlyMemberTotals.push(0);
+          hourlyMemberTotals.push(Math.round(heavyPerLoaderExact));
           hourlyMemberBilledMinutes.push(0);
-          memberExactTotals.push(0);
+          memberExactTotals.push(heavyPerLoaderExact);
           continue;
         }
 
@@ -244,7 +257,7 @@ export function calculateOrder(
           wuM = paidFloors * tariffs.extraFloorRate * (wuBilledM / 60);
         }
 
-        const totalMExact = firstM + subM + wuM;
+        const totalMExact = firstM + subM + wuM + heavyPerLoaderExact;
         firstExactSum += firstM;
         subExactSum += subM;
         walkUpExactSum += wuM;
@@ -256,7 +269,8 @@ export function calculateOrder(
       firstHourTotal = Math.round(firstExactSum);
       subsequentTotal = Math.round(subExactSum);
       walkUpTotal = Math.round(walkUpExactSum);
-      hourlyTotal = firstHourTotal + subsequentTotal + walkUpTotal;
+      hourlyTotal =
+        firstHourTotal + subsequentTotal + walkUpTotal + hourlyHeavyTotal;
 
       billedMinutes = maxBilled;
       subsequentMinutes = Math.max(0, billedMinutes - 60);
@@ -275,41 +289,44 @@ export function calculateOrder(
       );
       hourlyMyShareExact = memberExactTotals[safeMyIdx] ?? 0;
       hourlyPerLoader = Math.round(hourlyMyShareExact);
-    } else if (rawTotalMinutes > 0) {
-      const extraMinutes = Math.max(0, rawTotalMinutes - 60);
-      quarters = Math.ceil(extraMinutes / 15);
-      subsequentMinutes = quarters * 15;
-      billedMinutes = 60 + subsequentMinutes;
+    } else if (rawTotalMinutes > 0 || hourlyHeavyTotal > 0) {
+      if (rawTotalMinutes > 0) {
+        const extraMinutes = Math.max(0, rawTotalMinutes - 60);
+        quarters = Math.ceil(extraMinutes / 15);
+        subsequentMinutes = quarters * 15;
+        billedMinutes = 60 + subsequentMinutes;
 
-      const firstHourPerLoader = tariffs.firstHourRate;
-      const subsequentPerLoader = quarters * quarterRate;
+        const firstHourPerLoader = tariffs.firstHourRate;
+        const subsequentPerLoader = quarters * quarterRate;
 
-      firstHourTotal = Math.round(firstHourPerLoader * hourlyLoaders);
-      subsequentTotal = Math.round(subsequentPerLoader * hourlyLoaders);
+        firstHourTotal = Math.round(firstHourPerLoader * hourlyLoaders);
+        subsequentTotal = Math.round(subsequentPerLoader * hourlyLoaders);
 
-      if (state.walkUpEnabled) {
-        if (state.walkUpSynced) {
-          walkUpRawMinutes = billedMinutes;
-          walkUpBilledMinutes = billedMinutes;
+        if (state.walkUpEnabled) {
+          if (state.walkUpSynced) {
+            walkUpRawMinutes = billedMinutes;
+            walkUpBilledMinutes = billedMinutes;
+          } else {
+            walkUpRawMinutes = Math.max(
+              0,
+              state.walkUpHours * 60 + state.walkUpMinutes
+            );
+            const roundedWalkUp = Math.ceil(walkUpRawMinutes / 15) * 15;
+            walkUpBilledMinutes = Math.min(billedMinutes, roundedWalkUp);
+          }
+
+          elevatorMinutes = Math.max(0, billedMinutes - walkUpBilledMinutes);
+          paidFloors = Math.max(0, state.walkUpFloor - 5);
+          const walkUpPerLoader =
+            paidFloors * tariffs.extraFloorRate * (walkUpBilledMinutes / 60);
+          walkUpTotal = Math.round(walkUpPerLoader * hourlyLoaders);
         } else {
-          walkUpRawMinutes = Math.max(
-            0,
-            state.walkUpHours * 60 + state.walkUpMinutes
-          );
-          const roundedWalkUp = Math.ceil(walkUpRawMinutes / 15) * 15;
-          walkUpBilledMinutes = Math.min(billedMinutes, roundedWalkUp);
+          elevatorMinutes = billedMinutes;
         }
-
-        elevatorMinutes = Math.max(0, billedMinutes - walkUpBilledMinutes);
-        paidFloors = Math.max(0, state.walkUpFloor - 5);
-        const walkUpPerLoader =
-          paidFloors * tariffs.extraFloorRate * (walkUpBilledMinutes / 60);
-        walkUpTotal = Math.round(walkUpPerLoader * hourlyLoaders);
-      } else {
-        elevatorMinutes = billedMinutes;
       }
 
-      hourlyTotal = firstHourTotal + subsequentTotal + walkUpTotal;
+      hourlyTotal =
+        firstHourTotal + subsequentTotal + walkUpTotal + hourlyHeavyTotal;
       hourlyPerLoader = Math.round(hourlyTotal / hourlyLoaders);
       hourlyMyShareExact = hourlyTotal / hourlyLoaders;
       hourlyMemberTotals = new Array<number>(hourlyLoaders).fill(hourlyPerLoader);
@@ -492,6 +509,7 @@ export function calculateOrder(
     elevatorMinutes,
     paidFloors,
     walkUpTotal,
+    hourlyHeavyTotal,
     hourlyTotal,
     hourlyPerLoader,
     hourlyMemberTotals,
@@ -633,6 +651,18 @@ export function formatEstimateText(
         );
       }
 
+      if (calc.hourlyHeavyTotal > 0) {
+        const heavyLabel = state.hourlyHeavyComment.trim();
+        const heavySuffix = heavyLabel ? ` (${heavyLabel})` : '';
+        lines.push(
+          tr(
+            lang,
+            `   • Разовая надбавка за тяжёлый/габаритный предмет${heavySuffix}: ${formatMoney(calc.hourlyHeavyTotal)} ${cur}`,
+            `   • Adaos unic obiect greu/voluminos${heavySuffix}: ${formatMoney(calc.hourlyHeavyTotal)} ${cur}`
+          )
+        );
+      }
+
       sections.push({
         title: tr(
           lang,
@@ -653,13 +683,16 @@ export function formatEstimateText(
             )
           : billedStr;
 
-      const lines: string[] = [
-        tr(
-          lang,
-          `   • 1-й час (минималка): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`,
-          `   • Prima oră (tarif minim): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`
-        ),
-      ];
+      const lines: string[] = [];
+      if (calc.firstHourTotal > 0) {
+        lines.push(
+          tr(
+            lang,
+            `   • 1-й час (минималка): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`,
+            `   • Prima oră (tarif minim): ${formatMoney(tariffs.firstHourRate)} ${cur} × ${state.hourlyLoadersCount} ${personUnit} = ${formatMoney(calc.firstHourTotal)} ${cur}`
+          )
+        );
+      }
 
       if (calc.subsequentMinutes > 0) {
         const subPerLoader = calc.subsequentTotal / state.hourlyLoadersCount;
@@ -700,12 +733,31 @@ export function formatEstimateText(
         );
       }
 
+      if (calc.hourlyHeavyTotal > 0) {
+        const heavyLabel = state.hourlyHeavyComment.trim();
+        const heavySuffix = heavyLabel ? ` (${heavyLabel})` : '';
+        lines.push(
+          tr(
+            lang,
+            `   • Разовая надбавка за тяжёлый/габаритный предмет${heavySuffix}: ${formatMoney(calc.hourlyHeavyTotal)} ${cur}`,
+            `   • Adaos unic obiect greu/voluminos${heavySuffix}: ${formatMoney(calc.hourlyHeavyTotal)} ${cur}`
+          )
+        );
+      }
+
       sections.push({
-        title: tr(
-          lang,
-          `Почасовая работа (${state.hourlyLoadersCount} ${loaderUnit}, время: ${timeHeader}):`,
-          `Lucru pe oră (${state.hourlyLoadersCount} ${loaderUnit}, timp: ${timeHeader}):`
-        ),
+        title:
+          calc.rawTotalMinutes > 0
+            ? tr(
+                lang,
+                `Почасовая работа (${state.hourlyLoadersCount} ${loaderUnit}, время: ${timeHeader}):`,
+                `Lucru pe oră (${state.hourlyLoadersCount} ${loaderUnit}, timp: ${timeHeader}):`
+              )
+            : tr(
+                lang,
+                `Почасовая работа (${state.hourlyLoadersCount} ${loaderUnit}):`,
+                `Lucru pe oră (${state.hourlyLoadersCount} ${loaderUnit}):`
+              ),
         lines,
       });
     }
@@ -905,6 +957,14 @@ export function buildOrderSummaryLabel(
         )
       );
     }
+    if (calc.hourlyHeavyTotal > 0) {
+      const hTitle = state.hourlyHeavyComment.trim();
+      parts.push(
+        hTitle
+          ? tr(lang, `+ предмет: ${hTitle}`, `+ obiect: ${hTitle}`)
+          : tr(lang, '+ тяжёлый предмет', '+ obiect greu')
+      );
+    }
   }
   if (calc.materialsTotal > 0) {
     parts.push(
@@ -1022,6 +1082,14 @@ export function formatIncomeEntrySummary(
         )
       );
     }
+    if (details.hourlyHeavyEnabled && (details.hourlyHeavySurcharge ?? 0) > 0) {
+      const hTitle = details.hourlyHeavyComment?.trim() || '';
+      parts.push(
+        hTitle
+          ? tr(lang, `+ предмет: ${hTitle}`, `+ obiect: ${hTitle}`)
+          : tr(lang, '+ тяжёлый предмет', '+ obiect greu')
+      );
+    }
   } else if (details.workType === 'materials') {
     parts.push(
       tr(
@@ -1097,6 +1165,15 @@ export function extractPrimaryIncomeDetails(
       walkUpHours: state.walkUpHours,
       walkUpMinutes: state.walkUpMinutes,
       walkUpSynced: state.walkUpSynced,
+      ...(state.hourlyHeavyEnabled && state.hourlyHeavySurcharge > 0
+        ? {
+            hourlyHeavyEnabled: true,
+            hourlyHeavySurcharge: Math.round(state.hourlyHeavySurcharge),
+            ...(state.hourlyHeavyComment.trim()
+              ? { hourlyHeavyComment: state.hourlyHeavyComment.trim().slice(0, 200) }
+              : {}),
+          }
+        : {}),
       doubleRateEnabled: state.doubleRateEnabled,
       suburbEnabled: state.suburbEnabled,
     };
@@ -1145,7 +1222,9 @@ export function buildCalculatorStateFromDetails(
   tipsTotal: number,
   tipsComment: string,
   orderComment: string,
-  tariffs: TariffSettings
+  tariffs: TariffSettings,
+  address = '',
+  source = ''
 ): CalculatorState {
   const base = createInitialCalculatorState(tariffs);
   base.hourlyEnabled = details.workType === 'hourly';
@@ -1154,6 +1233,8 @@ export function buildCalculatorStateFromDetails(
   base.heavyEnabled = details.workType === 'piano';
   base.doubleRateEnabled = details.doubleRateEnabled;
   base.suburbEnabled = details.suburbEnabled;
+  base.address = address;
+  base.source = source;
   base.orderComment = orderComment;
 
   const loaders = Math.max(1, details.loadersCount || 2);
@@ -1188,6 +1269,11 @@ export function buildCalculatorStateFromDetails(
     base.walkUpHours = details.walkUpHours ?? 1;
     base.walkUpMinutes = details.walkUpMinutes ?? 0;
     base.walkUpSynced = details.walkUpSynced ?? true;
+    base.hourlyHeavyEnabled = Boolean(
+      details.hourlyHeavyEnabled && (details.hourlyHeavySurcharge ?? 0) > 0
+    );
+    base.hourlyHeavySurcharge = details.hourlyHeavySurcharge ?? 0;
+    base.hourlyHeavyComment = details.hourlyHeavyComment ?? '';
     base.hourlyTips = tipsTotal;
     base.hourlyTipsComment = tipsComment;
   } else if (details.workType === 'materials') {
@@ -1230,6 +1316,8 @@ export function buildIncomeEntryFromCalculator(
   lang: AppLanguage = 'ru'
 ): Omit<IncomeEntry, 'id' | 'createdAt'> {
   const trimmedTipsComment = calc.combinedTipsComment.trim();
+  const trimmedAddress = state.address.trim();
+  const trimmedSource = state.source.trim();
   const trimmedOrderComment = state.orderComment.trim();
   const details = extractPrimaryIncomeDetails(state, calc);
 
@@ -1241,6 +1329,8 @@ export function buildIncomeEntryFromCalculator(
     ...(calc.tipsTotal > 0 ? { tipsTotal: calc.tipsTotal } : {}),
     ...(calc.tipsPerLoader > 0 ? { tipsPerLoader: calc.tipsPerLoader } : {}),
     ...(trimmedTipsComment ? { tipsComment: trimmedTipsComment } : {}),
+    ...(trimmedAddress ? { address: trimmedAddress } : {}),
+    ...(trimmedSource ? { source: trimmedSource } : {}),
     ...(trimmedOrderComment ? { orderComment: trimmedOrderComment } : {}),
     loadersCount: calc.activeLoadersCount,
     doubleRateEnabled: calc.multiplierActive && calc.baseWorksTotal > 0,

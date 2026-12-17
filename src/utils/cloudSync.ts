@@ -18,6 +18,10 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { IncomeEntry, Preorder, TariffSettings } from '../types/calculator';
 import { DEFAULT_TARIFFS } from './calculations';
+import {
+  sanitizeSourceTagsList,
+  sanitizeSuppressedAddressesList,
+} from './storage';
 
 const clamp = (val: unknown, min: number, max: number, fallback: number): number => {
   const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
@@ -101,6 +105,15 @@ function buildSanitizedDetails(entry: IncomeEntry): Record<string, unknown> | un
     walkUpHours: d.walkUpHours,
     walkUpMinutes: d.walkUpMinutes,
     walkUpSynced: d.walkUpSynced,
+    hourlyHeavyEnabled: d.hourlyHeavyEnabled,
+    hourlyHeavySurcharge:
+      typeof d.hourlyHeavySurcharge === 'number'
+        ? clamp(d.hourlyHeavySurcharge, 0, 1000000, 0)
+        : undefined,
+    hourlyHeavyComment:
+      typeof d.hourlyHeavyComment === 'string' && d.hourlyHeavyComment.trim()
+        ? truncate(d.hourlyHeavyComment, 200)
+        : undefined,
     materialsFloor: d.materialsFloor,
     bags30: d.bags30,
     bags40: d.bags40,
@@ -153,6 +166,12 @@ function buildEntryCreatePayload(entry: IncomeEntry, uid: string): DocumentData 
   if (entry.tipsComment && entry.tipsComment.trim()) {
     payload.tipsComment = truncate(entry.tipsComment, 300);
   }
+  if (entry.address && entry.address.trim()) {
+    payload.address = truncate(entry.address, 300);
+  }
+  if (entry.source && entry.source.trim()) {
+    payload.source = truncate(entry.source, 100);
+  }
   if (entry.orderComment && entry.orderComment.trim()) {
     payload.orderComment = truncate(entry.orderComment, 500);
   }
@@ -204,6 +223,14 @@ function buildEntryUpdatePayload(entry: IncomeEntry): DocumentData {
       entry.tipsComment && entry.tipsComment.trim()
         ? truncate(entry.tipsComment, 300)
         : deleteField(),
+    address:
+      entry.address && entry.address.trim()
+        ? truncate(entry.address, 300)
+        : deleteField(),
+    source:
+      entry.source && entry.source.trim()
+        ? truncate(entry.source, 100)
+        : deleteField(),
     orderComment:
       entry.orderComment && entry.orderComment.trim()
         ? truncate(entry.orderComment, 500)
@@ -249,6 +276,12 @@ export function docToIncomeEntry(data: DocumentData): IncomeEntry | null {
   if (typeof data.tipsComment === 'string' && data.tipsComment) {
     entry.tipsComment = data.tipsComment;
   }
+  if (typeof data.address === 'string' && data.address) {
+    entry.address = data.address;
+  }
+  if (typeof data.source === 'string' && data.source) {
+    entry.source = data.source;
+  }
   if (typeof data.orderComment === 'string' && data.orderComment) {
     entry.orderComment = data.orderComment;
   }
@@ -266,11 +299,21 @@ export function docToIncomeEntry(data: DocumentData): IncomeEntry | null {
   return entry;
 }
 
+export interface CloudUserProfileResult {
+  tariffs: TariffSettings | null;
+  sourceTags: string[] | null;
+  suppressedAddresses: string[] | null;
+}
+
 export async function ensureUserProfile(
   uid: string,
-  tariffs: TariffSettings
-): Promise<TariffSettings | null> {
-  if (!db) return null;
+  tariffs: TariffSettings,
+  sourceTags?: string[],
+  suppressedAddresses?: string[]
+): Promise<CloudUserProfileResult> {
+  if (!db) {
+    return { tariffs: null, sourceTags: null, suppressedAddresses: null };
+  }
   const userPath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
   try {
@@ -279,16 +322,30 @@ export async function ensureUserProfile(
       await setDoc(userRef, {
         ownerId: uid,
         tariffs: sanitizeTariffs(tariffs),
+        ...(sourceTags && sourceTags.length > 0
+          ? { sourceTags: sanitizeSourceTagsList(sourceTags) }
+          : {}),
+        ...(suppressedAddresses && suppressedAddresses.length > 0
+          ? { suppressedAddresses: sanitizeSuppressedAddressesList(suppressedAddresses) }
+          : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      return null;
+      return { tariffs: null, sourceTags: null, suppressedAddresses: null };
     }
     const data = snap.data();
-    if (data?.tariffs && typeof data.tariffs === 'object') {
-      return sanitizeTariffs({ ...DEFAULT_TARIFFS, ...data.tariffs });
-    }
-    return null;
+    return {
+      tariffs:
+        data?.tariffs && typeof data.tariffs === 'object'
+          ? sanitizeTariffs({ ...DEFAULT_TARIFFS, ...data.tariffs })
+          : null,
+      sourceTags: Array.isArray(data?.sourceTags)
+        ? sanitizeSourceTagsList(data.sourceTags)
+        : null,
+      suppressedAddresses: Array.isArray(data?.suppressedAddresses)
+        ? sanitizeSuppressedAddressesList(data.suppressedAddresses)
+        : null,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, userPath);
   }
@@ -297,10 +354,14 @@ export async function ensureUserProfile(
 export async function syncOnSignIn(
   uid: string,
   localEntries: IncomeEntry[],
-  localTariffs: TariffSettings
+  localTariffs: TariffSettings,
+  localSourceTags: string[] = [],
+  localSuppressedAddresses: string[] = []
 ): Promise<{
   mergedEntries: IncomeEntry[];
   cloudTariffs: TariffSettings | null;
+  cloudSourceTags: string[] | null;
+  cloudSuppressedAddresses: string[] | null;
   uploadedCount: number;
   downloadedCount: number;
 }> {
@@ -308,11 +369,57 @@ export async function syncOnSignIn(
     return {
       mergedEntries: localEntries,
       cloudTariffs: null,
+      cloudSourceTags: null,
+      cloudSuppressedAddresses: null,
       uploadedCount: 0,
       downloadedCount: 0,
     };
   }
-  const cloudTariffs = await ensureUserProfile(uid, localTariffs);
+  const profile = await ensureUserProfile(
+    uid,
+    localTariffs,
+    localSourceTags,
+    localSuppressedAddresses
+  );
+  const cloudTariffs = profile.tariffs;
+
+  // Merge local & cloud sourceTags / suppressedAddresses cleanly
+  let mergedSourceTags: string[] | null = profile.sourceTags;
+  if (localSourceTags.length > 0 && profile.sourceTags !== null) {
+    const combined = sanitizeSourceTagsList([
+      ...profile.sourceTags,
+      ...localSourceTags,
+    ]);
+    if (combined.length > profile.sourceTags.length) {
+      mergedSourceTags = combined;
+      void pushSourceTags(uid, combined);
+    }
+  } else if (localSourceTags.length > 0 && profile.sourceTags === null) {
+    mergedSourceTags = sanitizeSourceTagsList(localSourceTags);
+    void pushSourceTags(uid, mergedSourceTags);
+  }
+
+  let mergedSuppressed: string[] | null = profile.suppressedAddresses;
+  if (
+    localSuppressedAddresses.length > 0 &&
+    profile.suppressedAddresses !== null
+  ) {
+    const combined = sanitizeSuppressedAddressesList([
+      ...profile.suppressedAddresses,
+      ...localSuppressedAddresses,
+    ]);
+    if (combined.length > profile.suppressedAddresses.length) {
+      mergedSuppressed = combined;
+      void pushSuppressedAddresses(uid, combined);
+    }
+  } else if (
+    localSuppressedAddresses.length > 0 &&
+    profile.suppressedAddresses === null
+  ) {
+    mergedSuppressed = sanitizeSuppressedAddressesList(localSuppressedAddresses);
+    void pushSuppressedAddresses(uid, mergedSuppressed);
+  }
+
   const entriesPath = `users/${uid}/entries`;
   let cloudEntries: IncomeEntry[] = [];
 
@@ -373,6 +480,8 @@ export async function syncOnSignIn(
   return {
     mergedEntries,
     cloudTariffs,
+    cloudSourceTags: mergedSourceTags,
+    cloudSuppressedAddresses: mergedSuppressed,
     uploadedCount: toUpload.length,
     downloadedCount,
   };
@@ -461,6 +570,66 @@ export async function pushTariffs(uid: string, tariffs: TariffSettings): Promise
     } else {
       await updateDoc(userRef, {
         tariffs: cleaned,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function pushSourceTags(
+  uid: string,
+  sourceTags: string[],
+  fallbackTariffs: TariffSettings = DEFAULT_TARIFFS
+): Promise<void> {
+  if (!db) return;
+  const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+  const cleaned = sanitizeSourceTagsList(sourceTags);
+  try {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await setDoc(userRef, {
+        ownerId: uid,
+        tariffs: sanitizeTariffs(fallbackTariffs),
+        sourceTags: cleaned,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(userRef, {
+        sourceTags: cleaned,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function pushSuppressedAddresses(
+  uid: string,
+  suppressedAddresses: string[],
+  fallbackTariffs: TariffSettings = DEFAULT_TARIFFS
+): Promise<void> {
+  if (!db) return;
+  const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+  const cleaned = sanitizeSuppressedAddressesList(suppressedAddresses);
+  try {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await setDoc(userRef, {
+        ownerId: uid,
+        tariffs: sanitizeTariffs(fallbackTariffs),
+        suppressedAddresses: cleaned,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(userRef, {
+        suppressedAddresses: cleaned,
         updatedAt: serverTimestamp(),
       });
     }

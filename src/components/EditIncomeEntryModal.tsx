@@ -13,7 +13,9 @@ import {
   formatMoney,
 } from '../utils/calculations';
 import { getCurrency, tr } from '../utils/i18n';
+import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { NumericInput } from './NumericInput';
+import { SourceInputWithTags } from './SourceInputWithTags';
 import { StepperInput } from './StepperInput';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -21,6 +23,9 @@ interface EditIncomeEntryModalProps {
   lang: AppLanguage;
   entry: IncomeEntry | null;
   tariffs: TariffSettings;
+  addressSuggestions: string[];
+  onDeleteAddressSuggestion: (address: string) => void;
+  sourceTags: string[];
   onClose: () => void;
   onSave: (updated: IncomeEntry) => void;
 }
@@ -29,6 +34,9 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
   lang,
   entry,
   tariffs,
+  addressSuggestions,
+  onDeleteAddressSuggestion,
+  sourceTags,
   onClose,
   onSave,
 }) => {
@@ -48,7 +56,8 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
   const [manualOrderTotal, setManualOrderTotal] = useState(0);
   const [manualLoaders, setManualLoaders] = useState(2);
   const [manualTipsTotal, setManualTipsTotal] = useState(0);
-  const [manualTipsComment, setManualTipsComment] = useState('');
+  const [manualAddress, setManualAddress] = useState('');
+  const [manualSource, setManualSource] = useState('');
   const [manualOrderComment, setManualOrderComment] = useState('');
   const [manualDoubleRate, setManualDoubleRate] = useState(false);
   const [manualSuburb, setManualSuburb] = useState(false);
@@ -64,9 +73,11 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
       const rebuilt = buildCalculatorStateFromDetails(
         entry.details,
         entry.tipsTotal ?? 0,
-        entry.tipsComment ?? '',
+        '',
         entry.orderComment ?? '',
-        tariffs
+        tariffs,
+        entry.address ?? '',
+        entry.source ?? ''
       );
       rebuilt.selectedDate = entry.date;
       setEditState(rebuilt);
@@ -78,7 +89,8 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
       setManualOrderTotal(entry.orderTotal ?? 0);
       setManualLoaders(Math.max(1, entry.loadersCount ?? 2));
       setManualTipsTotal(entry.tipsTotal ?? 0);
-      setManualTipsComment(entry.tipsComment ?? '');
+      setManualAddress(entry.address ?? '');
+      setManualSource(entry.source ?? '');
       setManualOrderComment(entry.orderComment ?? '');
       setManualDoubleRate(Boolean(entry.doubleRateEnabled));
       setManualSuburb(Boolean(entry.suburbEnabled));
@@ -113,7 +125,8 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
     e.preventDefault();
     if (manualAmount <= 0) return;
 
-    const trimmedTipsComment = manualTipsComment.trim();
+    const trimmedAddress = manualAddress.trim();
+    const trimmedSource = manualSource.trim();
     const trimmedOrderComment = manualOrderComment.trim();
     const safeLoaders = Math.max(1, manualLoaders);
     const tipsPerLoader = Math.round(Math.max(0, manualTipsTotal) / safeLoaders);
@@ -130,7 +143,8 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
         manualSummary.trim() || tr(lang, 'Запись вручную', 'Adăugat manual'),
       ...(manualTipsTotal > 0 ? { tipsTotal: Math.round(manualTipsTotal) } : {}),
       ...(tipsPerLoader > 0 ? { tipsPerLoader } : {}),
-      ...(trimmedTipsComment ? { tipsComment: trimmedTipsComment } : {}),
+      ...(trimmedAddress ? { address: trimmedAddress } : {}),
+      ...(trimmedSource ? { source: trimmedSource } : {}),
       ...(trimmedOrderComment ? { orderComment: trimmedOrderComment } : {}),
       loadersCount: safeLoaders,
       doubleRateEnabled: manualDoubleRate,
@@ -195,28 +209,11 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             ? editState.roofingTips
             : editState.heavyTips;
 
-    const tipsCommentValue =
-      workType === 'hourly'
-        ? editState.hourlyTipsComment
-        : workType === 'materials'
-          ? editState.materialsTipsComment
-          : workType === 'roofing'
-            ? editState.roofingTipsComment
-            : editState.heavyTipsComment;
-
     const setTipsValue = (val: number) => {
       if (workType === 'hourly') updateCalc({ hourlyTips: val });
       else if (workType === 'materials') updateCalc({ materialsTips: val });
       else if (workType === 'roofing') updateCalc({ roofingTips: val });
       else updateCalc({ heavyTips: val });
-    };
-
-    const setTipsCommentValue = (val: string) => {
-      if (workType === 'hourly') updateCalc({ hourlyTipsComment: val });
-      else if (workType === 'materials')
-        updateCalc({ materialsTipsComment: val });
-      else if (workType === 'roofing') updateCalc({ roofingTipsComment: val });
-      else updateCalc({ heavyTipsComment: val });
     };
 
     return (
@@ -473,6 +470,61 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
                     suffix={floorUnit}
                     compact
                   />
+                )}
+
+                <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
+                  <span className="text-xs font-semibold text-slate-700">
+                    {tr(
+                      lang,
+                      'Тяжёлый / габаритный предмет (разово)',
+                      'Obiect greu / voluminos (adaos unic)'
+                    )}
+                  </span>
+                  <ToggleSwitch
+                    checked={editState.hourlyHeavyEnabled}
+                    onChange={(hourlyHeavyEnabled) =>
+                      updateCalc({ hourlyHeavyEnabled })
+                    }
+                    ariaLabel={tr(
+                      lang,
+                      'Тяжёлый / габаритный предмет',
+                      'Obiect greu / voluminos'
+                    )}
+                  />
+                </div>
+
+                {editState.hourlyHeavyEnabled && (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-5 relative flex items-center">
+                      <NumericInput
+                        value={editState.hourlyHeavySurcharge}
+                        onChange={(hourlyHeavySurcharge) =>
+                          updateCalc({ hourlyHeavySurcharge })
+                        }
+                        min={0}
+                        emptyWhenZero
+                        placeholder={tr(lang, 'Сумма', 'Sumă')}
+                        className={numInputClass}
+                      />
+                      <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
+                        {cur}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={200}
+                      value={editState.hourlyHeavyComment}
+                      onChange={(e) =>
+                        updateCalc({ hourlyHeavyComment: e.target.value })
+                      }
+                      placeholder={tr(
+                        lang,
+                        'Предмет (беговая дорожка...)',
+                        'Obiect (bandă de alergat...)'
+                      )}
+                      className={`sm:col-span-7 ${inputClass}`}
+                    />
+                  </div>
                 )}
               </div>
             )}
@@ -817,65 +869,74 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
               </div>
             </div>
 
-            {/* Tips & Comments */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-600">
-                  {tr(lang, `Чаевые сверху (${cur})`, `Bacșiș (${cur})`)}
+            {/* Tips & Address / Source */}
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-slate-600">
+                {tr(lang, `Чаевые сверху (${cur})`, `Bacșiș (${cur})`)}
+              </span>
+              <div className="relative flex items-center">
+                <NumericInput
+                  value={tipsValue}
+                  onChange={setTipsValue}
+                  min={0}
+                  emptyWhenZero
+                  placeholder="0"
+                  className={numInputClass}
+                />
+                <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
+                  {cur}
                 </span>
-                <div className="relative flex items-center">
-                  <NumericInput
-                    value={tipsValue}
-                    onChange={setTipsValue}
-                    min={0}
-                    emptyWhenZero
-                    placeholder="0"
-                    className={numInputClass}
-                  />
-                  <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
-                    {cur}
-                  </span>
-                </div>
-              </label>
+              </div>
+            </label>
 
-              <label className="block space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="block space-y-1">
                 <span className="text-xs font-semibold text-slate-600">
-                  {tr(lang, 'Комментарий к чаевым', 'Comentariu la bacșiș')}
+                  {tr(lang, 'Адрес', 'Adresă')}
+                </span>
+                <AddressAutocompleteInput
+                  lang={lang}
+                  value={editState.address}
+                  onChange={(address) => updateCalc({ address })}
+                  suggestions={addressSuggestions}
+                  onDeleteSuggestion={onDeleteAddressSuggestion}
+                  placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
+                  inputClassName={inputClass}
+                />
+              </div>
+
+              <div className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-600">
+                  {tr(lang, 'От кого / источник', 'De la cine / sursă')}
+                </span>
+                <SourceInputWithTags
+                  lang={lang}
+                  value={editState.source}
+                  onChange={(source) => updateCalc({ source })}
+                  sourceTags={sourceTags}
+                  placeholder={tr(
+                    lang,
+                    'Напр.: имя, диспетчер',
+                    'Ex.: nume, dispecer'
+                  )}
+                  inputClassName={inputClass}
+                />
+              </div>
+            </div>
+
+            {editState.orderComment.trim().length > 0 && (
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-500">
+                  {tr(lang, 'Заметка (предыдущий формат)', 'Notă (format vechi)')}
                 </span>
                 <input
                   type="text"
-                  value={tipsCommentValue}
-                  onChange={(e) => setTipsCommentValue(e.target.value)}
-                  placeholder={tr(
-                    lang,
-                    'Напр.: благодарность от хозяина',
-                    'Ex.: mulțumire de la client'
-                  )}
+                  value={editState.orderComment}
+                  onChange={(e) => updateCalc({ orderComment: e.target.value })}
                   className={inputClass}
                 />
               </label>
-            </div>
-
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-600">
-                {tr(
-                  lang,
-                  'Комментарий к заказу (адрес, клиент, детали)',
-                  'Comentariu la comandă (adresă, client, detalii)'
-                )}
-              </span>
-              <input
-                type="text"
-                value={editState.orderComment}
-                onChange={(e) => updateCalc({ orderComment: e.target.value })}
-                placeholder={tr(
-                  lang,
-                  'Напр.: Ботаника, ул. Дачия 15, Андрей',
-                  'Ex.: Botanica, str. Dacia 15, Andrei'
-                )}
-                className={inputClass}
-              />
-            </label>
+            )}
 
             {/* Recalculated Preview */}
             <div className="rounded-xl bg-slate-900 text-white p-3.5 flex items-center justify-between gap-3">
@@ -1071,64 +1132,73 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-600">
-                {tr(lang, `Чаевые сверху (${cur})`, `Bacșiș (${cur})`)}
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold text-slate-600">
+              {tr(lang, `Чаевые сверху (${cur})`, `Bacșiș (${cur})`)}
+            </span>
+            <div className="relative flex items-center">
+              <NumericInput
+                value={manualTipsTotal}
+                onChange={setManualTipsTotal}
+                min={0}
+                emptyWhenZero
+                placeholder="0"
+                className={numInputClass}
+              />
+              <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
+                {cur}
               </span>
-              <div className="relative flex items-center">
-                <NumericInput
-                  value={manualTipsTotal}
-                  onChange={setManualTipsTotal}
-                  min={0}
-                  emptyWhenZero
-                  placeholder="0"
-                  className={numInputClass}
-                />
-                <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
-                  {cur}
-                </span>
-              </div>
-            </label>
+            </div>
+          </label>
 
-            <label className="block space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="block space-y-1">
               <span className="text-xs font-semibold text-slate-600">
-                {tr(lang, 'Комментарий к чаевым', 'Comentariu la bacșiș')}
+                {tr(lang, 'Адрес', 'Adresă')}
+              </span>
+              <AddressAutocompleteInput
+                lang={lang}
+                value={manualAddress}
+                onChange={setManualAddress}
+                suggestions={addressSuggestions}
+                onDeleteSuggestion={onDeleteAddressSuggestion}
+                placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
+                inputClassName={inputClass}
+              />
+            </div>
+
+            <div className="block space-y-1">
+              <span className="text-xs font-semibold text-slate-600">
+                {tr(lang, 'От кого / источник', 'De la cine / sursă')}
+              </span>
+              <SourceInputWithTags
+                lang={lang}
+                value={manualSource}
+                onChange={setManualSource}
+                sourceTags={sourceTags}
+                placeholder={tr(
+                  lang,
+                  'Напр.: имя, диспетчер',
+                  'Ex.: nume, dispecer'
+                )}
+                inputClassName={inputClass}
+              />
+            </div>
+          </div>
+
+          {manualOrderComment.trim().length > 0 && (
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-slate-500">
+                {tr(lang, 'Заметка (предыдущий формат)', 'Notă (format vechi)')}
               </span>
               <input
                 type="text"
-                value={manualTipsComment}
-                onChange={(e) => setManualTipsComment(e.target.value)}
-                placeholder={tr(
-                  lang,
-                  'Напр.: на кофе от клиента',
-                  'Ex.: de o cafea de la client'
-                )}
+                value={manualOrderComment}
+                onChange={(e) => setManualOrderComment(e.target.value)}
                 className={inputClass}
               />
             </label>
-          </div>
-
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-slate-600">
-              {tr(
-                lang,
-                'Комментарий к заказу (адрес, клиент, детали)',
-                'Comentariu la comandă (adresă, client, detalii)'
-              )}
-            </span>
-            <input
-              type="text"
-              value={manualOrderComment}
-              onChange={(e) => setManualOrderComment(e.target.value)}
-              placeholder={tr(
-                lang,
-                'Напр.: Рышкановка, ул. Киевская 4',
-                'Ex.: Râșcani, str. Kiev 4'
-              )}
-              className={inputClass}
-            />
-          </label>
+          )}
 
           <div className="flex items-center gap-3 pb-safe">
             <button

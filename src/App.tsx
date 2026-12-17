@@ -51,6 +51,10 @@ import {
   getTodayLocalISO,
 } from './utils/calculations';
 import {
+  buildAddressSuggestions,
+  normalizeAddressKey,
+} from './utils/addressSuggestions';
+import {
   pushEntryCreate,
   pushEntryDelete,
   pushEntryUpdate,
@@ -59,6 +63,8 @@ import {
   pushPreorderCreate,
   pushPreorderDelete,
   pushPreorderUpdate,
+  pushSourceTags,
+  pushSuppressedAddresses,
   pushTariffs,
   sortPreorders,
   subscribeUserEntries,
@@ -71,10 +77,16 @@ import {
   loadIncomeEntries,
   loadLanguage,
   loadPreorders,
+  loadSourceTags,
+  loadSuppressedAddresses,
   loadTariffs,
+  sanitizeSourceTagsList,
+  sanitizeSuppressedAddressesList,
   saveIncomeEntries,
   saveLanguage,
   savePreorders,
+  saveSourceTags,
+  saveSuppressedAddresses,
   saveTariffs,
 } from './utils/storage';
 
@@ -83,15 +95,21 @@ type ActiveTab = 'calculator' | 'preorders' | 'income';
 interface ToastState {
   message: string;
   undoEntryId?: string;
+  undoPreorder?: Preorder;
 }
 
 export default function App() {
   const [language, setLanguage] = useState<AppLanguage>(() => loadLanguage());
   const [activeTab, setActiveTab] = useState<ActiveTab>('calculator');
   const [tariffs, setTariffs] = useState<TariffSettings>(() => loadTariffs());
+  const [sourceTags, setSourceTags] = useState<string[]>(() => loadSourceTags());
+  const [suppressedAddresses, setSuppressedAddresses] = useState<string[]>(() =>
+    loadSuppressedAddresses()
+  );
   const [calcState, setCalcState] = useState<CalculatorState>(() =>
     createInitialCalculatorState(loadTariffs())
   );
+  const [linkedPreorder, setLinkedPreorder] = useState<Preorder | null>(null);
   const [incomeEntries, setIncomeEntries] = useState<IncomeEntry[]>(() =>
     loadIncomeEntries()
   );
@@ -133,14 +151,21 @@ export default function App() {
   latestPreordersRef.current = preorders;
   const latestTariffsRef = useRef(tariffs);
   latestTariffsRef.current = tariffs;
+  const latestSourceTagsRef = useRef(sourceTags);
+  latestSourceTagsRef.current = sourceTags;
+  const latestSuppressedRef = useRef(suppressedAddresses);
+  latestSuppressedRef.current = suppressedAddresses;
   const latestLangRef = useRef(language);
   latestLangRef.current = language;
   const saveCooldownRef = useRef<number>(0);
   const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((message: string, undoEntryId?: string) => {
-    setToast({ message, undoEntryId });
-  }, []);
+  const showToast = useCallback(
+    (message: string, undoEntryId?: string, undoPreorder?: Preorder) => {
+      setToast({ message, undoEntryId, undoPreorder });
+    },
+    []
+  );
 
   useEffect(() => {
     saveLanguage(language);
@@ -154,6 +179,14 @@ export default function App() {
   useEffect(() => {
     saveTariffs(tariffs);
   }, [tariffs]);
+
+  useEffect(() => {
+    saveSourceTags(sourceTags);
+  }, [sourceTags]);
+
+  useEffect(() => {
+    saveSuppressedAddresses(suppressedAddresses);
+  }, [suppressedAddresses]);
 
   useEffect(() => {
     saveIncomeEntries(incomeEntries);
@@ -190,7 +223,9 @@ export default function App() {
           syncOnSignIn(
             firebaseUser.uid,
             latestEntriesRef.current,
-            latestTariffsRef.current
+            latestTariffsRef.current,
+            latestSourceTagsRef.current,
+            latestSuppressedRef.current
           ),
           syncPreordersOnSignIn(
             firebaseUser.uid,
@@ -201,6 +236,12 @@ export default function App() {
         setPreorders(mergedPreorders);
         if (entryResult.cloudTariffs) {
           setTariffs(entryResult.cloudTariffs);
+        }
+        if (entryResult.cloudSourceTags !== null) {
+          setSourceTags(entryResult.cloudSourceTags);
+        }
+        if (entryResult.cloudSuppressedAddresses !== null) {
+          setSuppressedAddresses(entryResult.cloudSuppressedAddresses);
         }
         setSyncStatus('synced');
         if (
@@ -381,27 +422,78 @@ export default function App() {
 
   const currency = getCurrency(language);
 
+  const addressSuggestions = useMemo(
+    () =>
+      buildAddressSuggestions(incomeEntries, preorders, suppressedAddresses),
+    [incomeEntries, preorders, suppressedAddresses]
+  );
+
+  const handleDeleteAddressSuggestion = useCallback(
+    (rawAddr: string) => {
+      const key = normalizeAddressKey(rawAddr);
+      if (!key) return;
+      setSuppressedAddresses((prev) => {
+        if (prev.includes(key)) return prev;
+        const next = sanitizeSuppressedAddressesList([...prev, key]);
+        if (user) {
+          pushSuppressedAddresses(user.uid, next, latestTariffsRef.current).catch(
+            () => setSyncStatus('error')
+          );
+        }
+        return next;
+      });
+    },
+    [user]
+  );
+
+  const unSuppressAddressIfUsed = useCallback(
+    (rawAddr?: string) => {
+      const key = rawAddr ? normalizeAddressKey(rawAddr) : '';
+      if (!key) return;
+      setSuppressedAddresses((prev) => {
+        if (!prev.includes(key)) return prev;
+        const next = prev.filter((item) => item !== key);
+        if (user) {
+          pushSuppressedAddresses(user.uid, next, latestTariffsRef.current).catch(
+            () => setSyncStatus('error')
+          );
+        }
+        return next;
+      });
+    },
+    [user]
+  );
+
   const upcomingPreordersCount = useMemo(() => {
     const today = getTodayLocalISO();
     return preorders.filter((p) => p.orderDate >= today).length;
   }, [preorders]);
 
   const handleResetCalculator = () => {
+    setLinkedPreorder(null);
     setCalcState((prev) => ({
       ...createInitialCalculatorState(tariffs),
       selectedDate: prev.selectedDate,
     }));
   };
 
-  const handleSaveTariffs = (next: TariffSettings) => {
-    setTariffs(next);
+  const handleSaveSettings = (
+    nextTariffs: TariffSettings,
+    nextSourceTags: string[]
+  ) => {
+    const cleanTags = sanitizeSourceTagsList(nextSourceTags);
+    setTariffs(nextTariffs);
+    setSourceTags(cleanTags);
     if (user) {
       setSyncStatus('syncing');
-      pushTariffs(user.uid, next)
+      Promise.all([
+        pushTariffs(user.uid, nextTariffs),
+        pushSourceTags(user.uid, cleanTags, nextTariffs),
+      ])
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
-    showToast(tr(language, 'Тарифы обновлены', 'Tarifele au fost actualizate'));
+    showToast(tr(language, 'Настройки сохранены', 'Setările au fost salvate'));
   };
 
   const handleOpenEstimate = async () => {
@@ -441,6 +533,8 @@ export default function App() {
     saveCooldownRef.current = now;
     setIsSavingIncome(true);
 
+    unSuppressAddressIfUsed(calcState.address);
+
     const draft = buildIncomeEntryFromCalculator(calcState, calc, language);
     const newEntry: IncomeEntry = {
       ...draft,
@@ -451,9 +545,23 @@ export default function App() {
     setIncomeEntries((prev) => [newEntry, ...prev]);
     setNewEntriesSinceBackup(incrementNewEntriesSinceBackup(1));
 
+    // Complete & remove linked preorder if order came from "Предзаказы"
+    let completedPreorder: Preorder | undefined;
+    if (linkedPreorder && preorders.some((p) => p.id === linkedPreorder.id)) {
+      completedPreorder = linkedPreorder;
+      setPreorders((prev) =>
+        prev.filter((p) => p.id !== completedPreorder!.id)
+      );
+      setLinkedPreorder(null);
+    }
+
     if (user) {
       setSyncStatus('syncing');
-      pushEntryCreate(user.uid, newEntry)
+      const ops: Promise<void>[] = [pushEntryCreate(user.uid, newEntry)];
+      if (completedPreorder) {
+        ops.push(pushPreorderDelete(user.uid, completedPreorder.id));
+      }
+      Promise.all(ops)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
@@ -477,12 +585,27 @@ export default function App() {
           calcState.selectedDate
         )})`
       ),
-      newEntry.id
+      newEntry.id,
+      completedPreorder
     );
   };
 
-  const handleUndoSavedEntry = (entryId: string) => {
+  const handleUndoSavedEntry = (entryId: string, undoPreorder?: Preorder) => {
     handleDeleteEntry(entryId);
+    if (undoPreorder) {
+      setPreorders((prev) =>
+        prev.some((p) => p.id === undoPreorder.id)
+          ? prev
+          : sortPreorders([...prev, undoPreorder])
+      );
+      setLinkedPreorder(undoPreorder);
+      if (user) {
+        setSyncStatus('syncing');
+        pushPreorderCreate(user.uid, undoPreorder)
+          .then(() => setSyncStatus('synced'))
+          .catch(() => setSyncStatus('error'));
+      }
+    }
     setJustSavedIncome(false);
     showToast(tr(language, 'Запись отменена', 'Înregistrare anulată'));
   };
@@ -490,6 +613,7 @@ export default function App() {
   const handleAddManualEntry = (
     entry: Omit<IncomeEntry, 'id' | 'createdAt'>
   ) => {
+    unSuppressAddressIfUsed(entry.address);
     const newEntry: IncomeEntry = {
       ...entry,
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -518,6 +642,7 @@ export default function App() {
   };
 
   const handleUpdateEntry = (updated: IncomeEntry) => {
+    unSuppressAddressIfUsed(updated.address);
     setIncomeEntries((prev) =>
       prev.map((item) => (item.id === updated.id ? updated : item))
     );
@@ -540,6 +665,7 @@ export default function App() {
     draft: Omit<Preorder, 'id' | 'createdAt'>,
     editingId?: string
   ): Preorder => {
+    unSuppressAddressIfUsed(draft.address);
     if (editingId) {
       const existing = preorders.find((p) => p.id === editingId);
       const updated: Preorder = {
@@ -575,6 +701,9 @@ export default function App() {
   };
 
   const handleDeletePreorder = (id: string) => {
+    if (linkedPreorder?.id === id) {
+      setLinkedPreorder(null);
+    }
     setPreorders((prev) => prev.filter((item) => item.id !== id));
     if (user) {
       setSyncStatus('syncing');
@@ -586,14 +715,14 @@ export default function App() {
   };
 
   const handleSendPreorderToCalculator = (preorder: Preorder) => {
-    const commentParts = [
-      preorder.orderTime,
-      preorder.address,
-      preorder.comment || '',
-    ].filter((s) => s.trim().length > 0);
+    const commentParts = [preorder.orderTime, preorder.comment || ''].filter(
+      (s) => s.trim().length > 0
+    );
+    setLinkedPreorder(preorder);
     setCalcState((prev) => ({
       ...prev,
       selectedDate: preorder.orderDate,
+      address: preorder.address.trim(),
       orderComment: commentParts.join(' · '),
     }));
     setActiveTab('calculator');
@@ -621,7 +750,9 @@ export default function App() {
     importedEntries: IncomeEntry[],
     importedTariffs: TariffSettings | undefined,
     mode: 'merge' | 'replace',
-    importedPreorders?: Preorder[]
+    importedPreorders?: Preorder[],
+    importedSourceTags?: string[],
+    importedSuppressedAddresses?: string[]
   ) => {
     const currentIds = incomeEntries.map((e) => e.id);
     const currentPreorderIds = preorders.map((p) => p.id);
@@ -634,17 +765,31 @@ export default function App() {
       if (Array.isArray(importedPreorders)) {
         setPreorders(sortPreorders(importedPreorders));
       }
+      const nextTags = Array.isArray(importedSourceTags)
+        ? sanitizeSourceTagsList(importedSourceTags)
+        : undefined;
+      if (nextTags) {
+        setSourceTags(nextTags);
+      }
+      const nextSuppressed = Array.isArray(importedSuppressedAddresses)
+        ? sanitizeSuppressedAddressesList(importedSuppressedAddresses)
+        : undefined;
+      if (nextSuppressed) {
+        setSuppressedAddresses(nextSuppressed);
+      }
+
       if (user) {
         setSyncStatus('syncing');
+        const nextTariffsVal = importedTariffs
+          ? { ...DEFAULT_TARIFFS, ...importedTariffs }
+          : undefined;
         const promises: Promise<void>[] = [
           pushImportedEntries(
             user.uid,
             importedEntries,
             'replace',
             currentIds,
-            importedTariffs
-              ? { ...DEFAULT_TARIFFS, ...importedTariffs }
-              : undefined
+            nextTariffsVal
           ),
         ];
         if (Array.isArray(importedPreorders)) {
@@ -654,6 +799,20 @@ export default function App() {
               importedPreorders,
               'replace',
               currentPreorderIds
+            )
+          );
+        }
+        if (nextTags) {
+          promises.push(
+            pushSourceTags(user.uid, nextTags, nextTariffsVal ?? tariffs)
+          );
+        }
+        if (nextSuppressed) {
+          promises.push(
+            pushSuppressedAddresses(
+              user.uid,
+              nextSuppressed,
+              nextTariffsVal ?? tariffs
             )
           );
         }
@@ -686,17 +845,36 @@ export default function App() {
     if (importedTariffs) {
       setTariffs({ ...DEFAULT_TARIFFS, ...importedTariffs });
     }
+    const mergedTags =
+      importedSourceTags && importedSourceTags.length > 0
+        ? sanitizeSourceTagsList([...sourceTags, ...importedSourceTags])
+        : undefined;
+    if (mergedTags) {
+      setSourceTags(mergedTags);
+    }
+    const mergedSuppressed =
+      importedSuppressedAddresses && importedSuppressedAddresses.length > 0
+        ? sanitizeSuppressedAddressesList([
+            ...suppressedAddresses,
+            ...importedSuppressedAddresses,
+          ])
+        : undefined;
+    if (mergedSuppressed) {
+      setSuppressedAddresses(mergedSuppressed);
+    }
+
     if (user) {
       setSyncStatus('syncing');
+      const nextTariffsVal = importedTariffs
+        ? { ...DEFAULT_TARIFFS, ...importedTariffs }
+        : undefined;
       const promises: Promise<void>[] = [
         pushImportedEntries(
           user.uid,
           newOnes,
           'merge',
           currentIds,
-          importedTariffs
-            ? { ...DEFAULT_TARIFFS, ...importedTariffs }
-            : undefined
+          nextTariffsVal
         ),
       ];
       if (newPreorders.length > 0) {
@@ -706,6 +884,20 @@ export default function App() {
             newPreorders,
             'merge',
             currentPreorderIds
+          )
+        );
+      }
+      if (mergedTags) {
+        promises.push(
+          pushSourceTags(user.uid, mergedTags, nextTariffsVal ?? tariffs)
+        );
+      }
+      if (mergedSuppressed) {
+        promises.push(
+          pushSuppressedAddresses(
+            user.uid,
+            mergedSuppressed,
+            nextTariffsVal ?? tariffs
           )
         );
       }
@@ -927,6 +1119,9 @@ export default function App() {
               state={calcState}
               calc={calc}
               tariffs={tariffs}
+              addressSuggestions={addressSuggestions}
+              onDeleteAddressSuggestion={handleDeleteAddressSuggestion}
+              sourceTags={sourceTags}
               onChange={setCalcState}
               onReset={handleResetCalculator}
               onOpenEstimate={handleOpenEstimate}
@@ -939,6 +1134,8 @@ export default function App() {
             <PreordersView
               lang={language}
               preorders={preorders}
+              addressSuggestions={addressSuggestions}
+              onDeleteAddressSuggestion={handleDeleteAddressSuggestion}
               onSavePreorder={handleSavePreorder}
               onDeletePreorder={handleDeletePreorder}
               onSendToCalculator={handleSendPreorderToCalculator}
@@ -950,6 +1147,10 @@ export default function App() {
               entries={incomeEntries}
               preorders={preorders}
               tariffs={tariffs}
+              sourceTags={sourceTags}
+              suppressedAddresses={suppressedAddresses}
+              addressSuggestions={addressSuggestions}
+              onDeleteAddressSuggestion={handleDeleteAddressSuggestion}
               user={user}
               authReady={authReady}
               authError={authError}
@@ -1058,7 +1259,9 @@ export default function App() {
             {toast.undoEntryId && (
               <button
                 type="button"
-                onClick={() => handleUndoSavedEntry(toast.undoEntryId!)}
+                onClick={() =>
+                  handleUndoSavedEntry(toast.undoEntryId!, toast.undoPreorder)
+                }
                 className="shrink-0 rounded-lg bg-[#FACC15] px-2.5 py-1 text-xs font-extrabold text-slate-950 hover:bg-yellow-300"
               >
                 {tr(language, 'Отменить', 'Anulează')}
@@ -1072,8 +1275,9 @@ export default function App() {
           lang={language}
           isOpen={isSettingsOpen}
           tariffs={tariffs}
+          sourceTags={sourceTags}
           onClose={() => setIsSettingsOpen(false)}
-          onSave={handleSaveTariffs}
+          onSave={handleSaveSettings}
         />
 
         <EstimateModal

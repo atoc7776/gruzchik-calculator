@@ -25,9 +25,11 @@ import {
   formatMoney,
 } from '../utils/calculations';
 import { getCurrency, tr } from '../utils/i18n';
+import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { MessengerShareButtons } from './MessengerShareButtons';
 import { NumericInput } from './NumericInput';
 import { ShiftTimerWidget } from './ShiftTimerWidget';
+import { SourceInputWithTags } from './SourceInputWithTags';
 import { StepperInput } from './StepperInput';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -36,6 +38,9 @@ interface CalculatorViewProps {
   state: CalculatorState;
   calc: CalculationResult;
   tariffs: TariffSettings;
+  addressSuggestions: string[];
+  onDeleteAddressSuggestion: (address: string) => void;
+  sourceTags: string[];
   onChange: React.Dispatch<React.SetStateAction<CalculatorState>>;
   onReset: () => void;
   onOpenEstimate: () => void;
@@ -50,6 +55,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   state,
   calc,
   tariffs,
+  addressSuggestions,
+  onDeleteAddressSuggestion,
+  sourceTags,
   onChange,
   onReset,
   onOpenEstimate,
@@ -848,16 +856,97 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   )}
                 </div>
 
+                {/* One-time Heavy / Bulky Item Surcharge sub-block */}
+                <div
+                  className={
+                    state.hourlyHeavyEnabled
+                      ? 'rounded-xl border border-amber-300 bg-orange-50/85 p-3 space-y-3'
+                      : 'border-t border-slate-100 pt-3 space-y-3'
+                  }
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">
+                        {tr(
+                          lang,
+                          'Тяжёлый / габаритный предмет (разово)',
+                          'Obiect greu / voluminos (adaos unic)'
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {tr(
+                          lang,
+                          'Беговая дорожка, массивный шкаф и т.п.',
+                          'Bandă de alergat, dulap masiv etc.'
+                        )}
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={state.hourlyHeavyEnabled}
+                      onChange={(hourlyHeavyEnabled) =>
+                        update({ hourlyHeavyEnabled })
+                      }
+                      ariaLabel={tr(
+                        lang,
+                        'Включить разовую надбавку за тяжёлый или габаритный предмет',
+                        'Activează adaosul unic pentru obiect greu sau voluminos'
+                      )}
+                    />
+                  </div>
+
+                  {state.hourlyHeavyEnabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1">
+                      <div className="sm:col-span-5 relative flex items-center">
+                        <NumericInput
+                          value={state.hourlyHeavySurcharge}
+                          onChange={(hourlyHeavySurcharge) =>
+                            update({ hourlyHeavySurcharge })
+                          }
+                          min={0}
+                          emptyWhenZero
+                          placeholder={tr(lang, 'Сумма, лей', 'Sumă, lei')}
+                          ariaLabel={tr(
+                            lang,
+                            'Сумма надбавки за тяжёлый предмет',
+                            'Suma adaosului pentru obiect greu'
+                          )}
+                          className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-3 pr-11 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                        />
+                        <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
+                          {cur}
+                        </span>
+                      </div>
+                      <div className="sm:col-span-7">
+                        <input
+                          type="text"
+                          maxLength={200}
+                          value={state.hourlyHeavyComment}
+                          onChange={(e) =>
+                            update({ hourlyHeavyComment: e.target.value })
+                          }
+                          placeholder={tr(
+                            lang,
+                            'Предмет (напр.: беговая дорожка)',
+                            'Obiect (ex.: bandă de alergat)'
+                          )}
+                          aria-label={tr(
+                            lang,
+                            'Комментарий к тяжёлому предмету',
+                            'Descriere obiect greu'
+                          )}
+                          className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {/* Embedded Tips */}
                 <EmbeddedTipsSection
                   lang={lang}
                   tips={state.hourlyTips}
-                  comment={state.hourlyTipsComment}
                   loadersCount={state.hourlyLoadersCount}
                   onTipsChange={(hourlyTips) => update({ hourlyTips })}
-                  onCommentChange={(hourlyTipsComment) =>
-                    update({ hourlyTipsComment })
-                  }
                 />
               </div>
             )}
@@ -1018,12 +1107,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                   <EmbeddedTipsSection
                     lang={lang}
                     tips={state.materialsTips}
-                    comment={state.materialsTipsComment}
                     loadersCount={state.materialsLoadersCount}
                     onTipsChange={(materialsTips) => update({ materialsTips })}
-                    onCommentChange={(materialsTipsComment) =>
-                      update({ materialsTipsComment })
-                    }
                     noTopBorder
                   />
                 </div>
@@ -1181,12 +1266,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 <EmbeddedTipsSection
                   lang={lang}
                   tips={state.roofingTips}
-                  comment={state.roofingTipsComment}
                   loadersCount={state.roofingLoadersCount}
                   onTipsChange={(roofingTips) => update({ roofingTips })}
-                  onCommentChange={(roofingTipsComment) =>
-                    update({ roofingTipsComment })
-                  }
                 />
               </div>
             )}
@@ -1436,12 +1517,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 <EmbeddedTipsSection
                   lang={lang}
                   tips={state.heavyTips}
-                  comment={state.heavyTipsComment}
                   loadersCount={state.heavyLoadersCount}
                   onTipsChange={(heavyTips) => update({ heavyTips })}
-                  onCommentChange={(heavyTipsComment) =>
-                    update({ heavyTipsComment })
-                  }
                 />
               </div>
             )}
@@ -1562,28 +1639,64 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 />
               </div>
 
-              {/* Optional Order Note (for Income Diary only) */}
-              <div className="py-3">
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-slate-600">
-                    {tr(
-                      lang,
-                      'Комментарий к заказу (для «Мой доход», клиенту не виден)',
-                      'Comentariu la comandă (pentru «Venitul meu», nu se vede în deviz)'
-                    )}
-                  </span>
-                  <input
-                    type="text"
-                    value={state.orderComment}
-                    onChange={(e) => update({ orderComment: e.target.value })}
-                    placeholder={tr(
-                      lang,
-                      'Адрес, имя клиента, этаж, детали...',
-                      'Adresă, nume client, etaj, detalii...'
-                    )}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
-                  />
-                </label>
+              {/* Address & Source (for Income Diary only) */}
+              <div className="py-3 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="block space-y-1">
+                    <span className="text-xs font-semibold text-slate-600">
+                      {tr(lang, 'Адрес', 'Adresă')}
+                    </span>
+                    <AddressAutocompleteInput
+                      lang={lang}
+                      value={state.address}
+                      onChange={(address) => update({ address })}
+                      suggestions={addressSuggestions}
+                      onDeleteSuggestion={onDeleteAddressSuggestion}
+                      placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
+                      ariaLabel={tr(lang, 'Адрес', 'Adresă')}
+                    />
+                  </div>
+
+                  <div className="block space-y-1">
+                    <span className="text-xs font-semibold text-slate-600">
+                      {tr(lang, 'От кого / источник', 'De la cine / sursă')}
+                    </span>
+                    <SourceInputWithTags
+                      lang={lang}
+                      value={state.source}
+                      onChange={(source) => update({ source })}
+                      sourceTags={sourceTags}
+                      placeholder={tr(
+                        lang,
+                        'Напр.: имя, диспетчер',
+                        'Ex.: nume, dispecer'
+                      )}
+                      ariaLabel={tr(
+                        lang,
+                        'От кого / источник',
+                        'De la cine / sursă'
+                      )}
+                    />
+                  </div>
+                </div>
+
+                {state.orderComment.trim().length > 0 && (
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {tr(
+                        lang,
+                        'Заметка из предзаказа',
+                        'Notă din precomandă'
+                      )}
+                    </span>
+                    <input
+                      type="text"
+                      value={state.orderComment}
+                      onChange={(e) => update({ orderComment: e.target.value })}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 focus:border-slate-900 focus:bg-white focus:outline-none"
+                    />
+                  </label>
+                )}
               </div>
             </div>
           </section>
@@ -1890,20 +2003,16 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 interface EmbeddedTipsSectionProps {
   lang: AppLanguage;
   tips: number;
-  comment: string;
   loadersCount: number;
   onTipsChange: (val: number) => void;
-  onCommentChange: (val: string) => void;
   noTopBorder?: boolean;
 }
 
 const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
   lang,
   tips,
-  comment,
   loadersCount,
   onTipsChange,
-  onCommentChange,
   noTopBorder = false,
 }) => {
   const cur = getCurrency(lang);
@@ -1914,7 +2023,7 @@ const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
     <div
       className={`${
         noTopBorder ? '' : 'border-t border-slate-100 pt-3'
-      } space-y-2.5`}
+      } space-y-2`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-slate-700">
@@ -1931,38 +2040,23 @@ const EmbeddedTipsSection: React.FC<EmbeddedTipsSectionProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div className="relative flex items-center">
-          <NumericInput
-            value={tips}
-            onChange={onTipsChange}
-            min={0}
-            emptyWhenZero
-            placeholder={tr(lang, 'Чаевые, лей', 'Bacșiș, lei')}
-            ariaLabel={tr(
-              lang,
-              'Сумма чаевых в леях',
-              'Suma bacșișului în lei'
-            )}
-            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
-          />
-          <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
-            {cur}
-          </span>
-        </div>
-
-        <input
-          type="text"
-          value={comment}
-          onChange={(e) => onCommentChange(e.target.value)}
-          placeholder={tr(
+      <div className="relative flex items-center sm:max-w-xs">
+        <NumericInput
+          value={tips}
+          onChange={onTipsChange}
+          min={0}
+          emptyWhenZero
+          placeholder={tr(lang, 'Чаевые, лей', 'Bacșiș, lei')}
+          ariaLabel={tr(
             lang,
-            'Комментарий к чаевым (необязат.)',
-            'Comentariu la bacșiș (opțional)'
+            'Сумма чаевых в леях',
+            'Suma bacșișului în lei'
           )}
-          aria-label={tr(lang, 'Комментарий к чаевым', 'Comentariu la bacșiș')}
-          className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
+          className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-10 font-mono text-sm font-bold text-slate-900 tabular-nums placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
         />
+        <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-400">
+          {cur}
+        </span>
       </div>
     </div>
   );

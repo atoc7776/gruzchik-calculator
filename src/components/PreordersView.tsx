@@ -15,10 +15,13 @@ import { AppLanguage, Preorder } from '../types/calculator';
 import { copyTextToClipboard, formatPreorderLabel } from '../utils/alarm';
 import { formatDateRU, getTodayLocalISO } from '../utils/calculations';
 import { tr } from '../utils/i18n';
+import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 
 interface PreordersViewProps {
   lang: AppLanguage;
   preorders: Preorder[];
+  addressSuggestions: string[];
+  onDeleteAddressSuggestion: (address: string) => void;
   onSavePreorder: (
     draft: Omit<Preorder, 'id' | 'createdAt'>,
     editingId?: string
@@ -46,6 +49,8 @@ function getTomorrowISO(): string {
 export const PreordersView: React.FC<PreordersViewProps> = ({
   lang,
   preorders,
+  addressSuggestions,
+  onDeleteAddressSuggestion,
   onSavePreorder,
   onDeletePreorder,
   onSendToCalculator,
@@ -287,20 +292,22 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
               </button>
             </div>
 
-            <label className="block space-y-1">
+            <div className="block space-y-1">
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
                 <MapPin className="h-3.5 w-3.5 text-slate-400" />
                 {tr(lang, 'Адрес', 'Adresă')}
               </span>
-              <input
-                type="text"
-                maxLength={300}
+              <AddressAutocompleteInput
+                lang={lang}
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={setAddress}
+                suggestions={addressSuggestions}
+                onDeleteSuggestion={onDeleteAddressSuggestion}
                 placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
-                className={inputClass}
+                ariaLabel={tr(lang, 'Адрес', 'Adresă')}
+                inputClassName={inputClass}
               />
-            </label>
+            </div>
 
             <label className="block space-y-1">
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">

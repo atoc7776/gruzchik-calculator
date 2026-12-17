@@ -67,7 +67,7 @@ service cloud.firestore {
 
     function isValidDetails(d) {
       return d is map &&
-        d.keys().size() <= 25 &&
+        d.keys().size() <= 30 &&
         d.keys().hasAll(['workType', 'loadersCount', 'doubleRateEnabled', 'suburbEnabled']) &&
         d.keys().hasOnly([
           'workType',
@@ -82,6 +82,9 @@ service cloud.firestore {
           'walkUpHours',
           'walkUpMinutes',
           'walkUpSynced',
+          'hourlyHeavyEnabled',
+          'hourlyHeavySurcharge',
+          'hourlyHeavyComment',
           'materialsFloor',
           'bags30',
           'bags40',
@@ -104,16 +107,21 @@ service cloud.firestore {
         (!('hourlyIndividualEnabled' in d) || d.hourlyIndividualEnabled is bool) &&
         (!('hourlyMyMemberIndex' in d) || (d.hourlyMyMemberIndex is number && d.hourlyMyMemberIndex >= 0 && d.hourlyMyMemberIndex <= 100)) &&
         (!('hourlyMemberDurations' in d) || (d.hourlyMemberDurations is list && d.hourlyMemberDurations.size() <= 20 && (d.hourlyMemberDurations.size() == 0 || d.hourlyMemberDurations[0] is map))) &&
+        (!('hourlyHeavyEnabled' in d) || d.hourlyHeavyEnabled is bool) &&
+        (!('hourlyHeavySurcharge' in d) || (d.hourlyHeavySurcharge is number && d.hourlyHeavySurcharge >= 0 && d.hourlyHeavySurcharge <= 1000000)) &&
+        (!('hourlyHeavyComment' in d) || (d.hourlyHeavyComment is string && d.hourlyHeavyComment.size() <= 200)) &&
         (!('heavyItems' in d) || (d.heavyItems is list && d.heavyItems.size() <= 50 && (d.heavyItems.size() == 0 || d.heavyItems[0] is map)));
     }
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['ownerId', 'tariffs', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'tariffs', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'tariffs', 'sourceTags', 'suppressedAddresses', 'createdAt', 'updatedAt']) &&
         isValidId(data.ownerId) &&
         data.ownerId == userId &&
         data.ownerId == request.auth.uid &&
         isValidTariffs(data.tariffs) &&
+        (!('sourceTags' in data) || (data.sourceTags is list && data.sourceTags.size() <= 50 && (data.sourceTags.size() == 0 || (data.sourceTags[0] is string && data.sourceTags[0].size() <= 50)))) &&
+        (!('suppressedAddresses' in data) || (data.suppressedAddresses is list && data.suppressedAddresses.size() <= 200 && (data.suppressedAddresses.size() == 0 || (data.suppressedAddresses[0] is string && data.suppressedAddresses[0].size() <= 300)))) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -139,6 +147,8 @@ service cloud.firestore {
           'tipsTotal',
           'tipsPerLoader',
           'tipsComment',
+          'address',
+          'source',
           'orderComment',
           'loadersCount',
           'doubleRateEnabled',
@@ -164,6 +174,8 @@ service cloud.firestore {
         (!('tipsTotal' in data) || (data.tipsTotal is number && data.tipsTotal >= 0 && data.tipsTotal <= 1000000)) &&
         (!('tipsPerLoader' in data) || (data.tipsPerLoader is number && data.tipsPerLoader >= 0 && data.tipsPerLoader <= 1000000)) &&
         (!('tipsComment' in data) || (data.tipsComment is string && data.tipsComment.size() <= 300)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('source' in data) || (data.source is string && data.source.size() <= 100)) &&
         (!('orderComment' in data) || (data.orderComment is string && data.orderComment.size() <= 500)) &&
         (!('loadersCount' in data) || (data.loadersCount is number && data.loadersCount >= 1 && data.loadersCount <= 100)) &&
         (!('doubleRateEnabled' in data) || data.doubleRateEnabled is bool) &&
@@ -225,7 +237,7 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['tariffs', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['tariffs', 'sourceTags', 'suppressedAddresses', 'updatedAt']);
       allow delete: if isVerifiedOwner(userId) && isValidId(userId);
 
       match /entries/{entryId} {
@@ -255,6 +267,8 @@ service cloud.firestore {
             'tipsTotal',
             'tipsPerLoader',
             'tipsComment',
+            'address',
+            'source',
             'orderComment',
             'loadersCount',
             'doubleRateEnabled',

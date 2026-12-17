@@ -47,6 +47,9 @@ export interface CalculatorState {
   walkUpHours: number;
   walkUpMinutes: number;
   walkUpSynced: boolean;
+  hourlyHeavyEnabled: boolean;
+  hourlyHeavySurcharge: number;
+  hourlyHeavyComment: string;
   hourlyTips: number;
   hourlyTipsComment: string;
 
@@ -83,6 +86,8 @@ export interface CalculatorState {
   // Additional conditions / Surcharges panel
   doubleRateEnabled: boolean;
   suburbEnabled: boolean;
+  address: string;
+  source: string;
   orderComment: string;
 }
 
@@ -100,6 +105,7 @@ export interface CalculationResult {
   elevatorMinutes: number;
   paidFloors: number;
   walkUpTotal: number;
+  hourlyHeavyTotal: number;
   hourlyTotal: number;
   hourlyPerLoader: number;
   hourlyMemberTotals: number[];
@@ -157,6 +163,9 @@ export interface IncomeEntryDetails {
   walkUpHours?: number;
   walkUpMinutes?: number;
   walkUpSynced?: boolean;
+  hourlyHeavyEnabled?: boolean;
+  hourlyHeavySurcharge?: number;
+  hourlyHeavyComment?: string;
   // Materials
   materialsFloor?: number;
   bags30?: MaterialCounter;
@@ -188,7 +197,9 @@ export interface IncomeEntry {
   tipsTotal?: number; // Общая сумма чаевых по заказу
   tipsPerLoader?: number; // Доля чаевых на 1 грузчика
   tipsComment?: string; // Комментарий к чаевым
-  orderComment?: string; // Общий комментарий к заказу (адрес, клиент, детали)
+  address?: string; // Адрес заказа
+  source?: string; // От кого / источник заказа
+  orderComment?: string; // Общий комментарий к заказу (легаси / заметка предзаказа)
   loadersCount?: number;
   doubleRateEnabled?: boolean;
   suburbEnabled?: boolean;
