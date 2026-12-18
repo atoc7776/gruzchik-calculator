@@ -15,8 +15,10 @@ import {
   Award,
   BarChart3,
   Calendar as CalendarIcon,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Cloud,
   CloudOff,
   Download,
@@ -178,9 +180,13 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   const [monthViewMode, setMonthViewMode] = useState<'calendar' | 'chart'>(
     'calendar'
   );
+  const [statsSubtab, setStatsSubtab] = useState<
+    'calendar' | 'analytics' | 'sources'
+  >('calendar');
   const [sourceStatsPeriod, setSourceStatsPeriod] = useState<'month' | 'year'>(
     'month'
   );
+  const [isServiceAccordionOpen, setIsServiceAccordionOpen] = useState(false);
 
   // Manual entry form
   const [showManualForm, setShowManualForm] = useState(false);
@@ -575,83 +581,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
 
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-3.5 pb-24 lg:pb-12 space-y-4">
-      {/* 1. Блок дохода за выбранный месяц */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold text-slate-500">
-              {monthNames[viewMonth]} {viewYear}
-            </div>
-            <div className="mt-0.5 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums leading-tight">
-              {formatMoney(monthStats.total)} {cur}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
-              <div className="text-[11px] font-medium text-slate-500">
-                {tr(lang, 'Средний заказ', 'Medie comandă')}
-              </div>
-              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                {formatMoney(monthStats.avgPerOrder)} {cur}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 px-2.5 py-1.5">
-              <div className="text-[11px] font-medium text-slate-600">
-                {tr(lang, 'В день (календ.)', 'Media pe zi')}
-              </div>
-              <div className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
-                {formatMoney(monthStats.avgPerCalendarDay)} {cur}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
-              <div className="text-[11px] font-medium text-slate-500">
-                {tr(lang, 'Заказов', 'Comenzi')}
-              </div>
-              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                {monthStats.count}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
-              <div className="text-[11px] font-medium text-slate-500">
-                {tr(lang, 'Рабочих дн.', 'Zile lucr.')}
-              </div>
-              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                {monthStats.activeDays}
-                {monthStats.calendarDays > 0
-                  ? `/${monthStats.calendarDays}`
-                  : ''}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Блок дохода за год */}
-      <section className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-xs font-semibold text-slate-500">
-            {tr(lang, `Итого за ${viewYear} год`, `Total anul ${viewYear}`)}
-          </span>
-          <span className="font-mono text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums">
-            {formatMoney(yearStats.total)} {cur}
-          </span>
-        </div>
-        <div className="text-xs text-slate-600 font-medium">
-          {yearStats.calendarDays > 0
-            ? tr(
-                lang,
-                `${yearStats.count} заказ. · ${formatMoney(yearStats.avgPerCalendarDay)} ${cur}/день (${yearStats.calendarDays} дн.)`,
-                `${yearStats.count} comenzi · ${formatMoney(yearStats.avgPerCalendarDay)} ${cur}/zi (${yearStats.calendarDays} zile)`
-              )
-            : tr(lang, '0 записей за год', '0 înregistrări pe an')}
-        </div>
-      </section>
-
-      {/* 3. Блок заказов за сегодняшний (или выбранный) день */}
+      {/* 1. Блок заказов за сегодняшний (или выбранный) день */}
       <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -946,8 +876,132 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
         )}
       </section>
 
-      {/* 4. Блок дней месяца («Календарь / График дней») */}
+      {/* 2. Объединённая карточка сводки за месяц и год */}
       <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-slate-500">
+              {monthNames[viewMonth]} {viewYear}
+            </div>
+            <div className="mt-0.5 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums leading-tight">
+              {formatMoney(monthStats.total)} {cur}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-500">
+                {tr(lang, 'Средний заказ', 'Medie comandă')}
+              </div>
+              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {formatMoney(monthStats.avgPerOrder)} {cur}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-600">
+                {tr(lang, 'В день (календ.)', 'Media pe zi')}
+              </div>
+              <div className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
+                {formatMoney(monthStats.avgPerCalendarDay)} {cur}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-500">
+                {tr(lang, 'Заказов', 'Comenzi')}
+              </div>
+              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {monthStats.count}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-500">
+                {tr(lang, 'Рабочих дн.', 'Zile lucr.')}
+              </div>
+              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {monthStats.activeDays}
+                {monthStats.calendarDays > 0
+                  ? `/${monthStats.calendarDays}`
+                  : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Тонкая строка итога за выбранный год */}
+        <div className="border-t border-slate-100 pt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-baseline gap-2">
+            <span className="font-semibold text-slate-500">
+              {tr(lang, `Итого за ${viewYear} год`, `Total anul ${viewYear}`)}
+            </span>
+            <span className="font-mono text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
+              {formatMoney(yearStats.total)} {cur}
+            </span>
+          </div>
+          <div className="text-slate-600 font-medium tabular-nums">
+            {yearStats.calendarDays > 0
+              ? tr(
+                  lang,
+                  `${yearStats.count} заказ. · ${formatMoney(yearStats.avgPerCalendarDay)} ${cur}/день (${yearStats.calendarDays} дн.)`,
+                  `${yearStats.count} comenzi · ${formatMoney(yearStats.avgPerCalendarDay)} ${cur}/zi (${yearStats.calendarDays} zile)`
+                )
+              : tr(lang, '0 записей за год', '0 înregistrări pe an')}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Переключатель статистики из 3 подвкладок */}
+      <div className="space-y-3">
+        <div
+          role="tablist"
+          aria-label={tr(lang, 'Разделы статистики', 'Secțiuni statistici')}
+          className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statsSubtab === 'calendar'}
+            onClick={() => setStatsSubtab('calendar')}
+            className={`min-h-[40px] rounded-xl px-2.5 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+              statsSubtab === 'calendar'
+                ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            {tr(lang, 'Календарь', 'Calendar')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statsSubtab === 'analytics'}
+            onClick={() => setStatsSubtab('analytics')}
+            className={`min-h-[40px] rounded-xl px-2.5 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+              statsSubtab === 'analytics'
+                ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            {tr(lang, 'Аналитика', 'Analiză')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statsSubtab === 'sources'}
+            onClick={() => setStatsSubtab('sources')}
+            className={`min-h-[40px] rounded-xl px-2.5 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+              statsSubtab === 'sources'
+                ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            {tr(lang, 'Источники', 'Surse')}
+          </button>
+        </div>
+
+        {statsSubtab === 'calendar' && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
         {/* Header with Month Navigation + Mode Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -1170,8 +1224,10 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
         )}
       </section>
+        )}
 
-      {/* 5. Блок аналитики месяца и тренда недели */}
+        {statsSubtab === 'analytics' && (
+          <div className="space-y-4">
       <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-bold text-slate-900">
@@ -1476,9 +1532,11 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </ResponsiveContainer>
         </div>
       </section>
+          </div>
+        )}
 
-      {/* 7. Компактный аналитический блок «По источникам / тегам» */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
+        {statsSubtab === 'sources' && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900">
@@ -1605,10 +1663,80 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
         )}
       </section>
+        )}
+      </div>
 
-      {/* Backup & Data Protection */}
-      {/* Google Account Cloud Sync */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
+      {/* 4. Компактный свёрнутый аккордеон: Синхронизация и резервная копия */}
+      <section
+        ref={backupSectionRef}
+        className="rounded-2xl border border-slate-200 bg-white overflow-hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setIsServiceAccordionOpen((prev) => !prev)}
+          aria-expanded={isServiceAccordionOpen}
+          className="flex w-full min-h-[52px] items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50/80"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                user
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-[#0F172A] text-[#FACC15]'
+              }`}
+            >
+              {user ? <Cloud className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+            </span>
+            <span className="text-sm sm:text-base font-bold text-slate-900 truncate">
+              {tr(
+                lang,
+                'Синхронизация и резервная копия',
+                'Sincronizare și copie de rezervă'
+              )}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold border ${
+                !authReady
+                  ? 'border-slate-200 bg-slate-50 text-slate-500'
+                  : user
+                    ? syncStatus === 'syncing'
+                      ? 'border-amber-200 bg-amber-50 text-amber-700'
+                      : syncStatus === 'error' || authError || syncError
+                        ? 'border-red-200 bg-red-50 text-red-700'
+                        : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : authError || syncError
+                      ? 'border-red-200 bg-red-50 text-red-700'
+                      : 'border-slate-200 bg-slate-100 text-slate-600'
+              }`}
+            >
+              {!authReady
+                ? tr(lang, 'Проверка...', 'Verificare...')
+                : user
+                  ? syncStatus === 'syncing'
+                    ? tr(lang, 'Синхронизация...', 'Sincronizare...')
+                    : syncStatus === 'error' || authError || syncError
+                      ? tr(lang, 'Ошибка связи', 'Eroare sincronizare')
+                      : tr(lang, 'Синхронизировано', 'Sincronizat')
+                  : authError || syncError
+                    ? tr(lang, 'Ошибка входа', 'Eroare conectare')
+                    : tr(lang, 'Локально', 'Local')}
+            </span>
+
+            {isServiceAccordionOpen ? (
+              <ChevronUp className="h-4 w-4 text-slate-500" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-slate-500" />
+            )}
+          </div>
+        </button>
+
+        {isServiceAccordionOpen && (
+          <div className="border-t border-slate-100 p-4 sm:p-5 space-y-5">
+            {/* Google Account Cloud Sync */}
+            <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <span
@@ -1730,13 +1858,10 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             )}
           </div>
         )}
-      </section>
+            </div>
 
-      {/* Local Backup & Transfer */}
-      <section
-        ref={backupSectionRef}
-        className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4"
-      >
+            {/* Local Backup & Transfer */}
+            <div className="border-t border-slate-100 pt-4 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-start gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
@@ -2125,6 +2250,9 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               >
                 {tr(lang, 'Отмена', 'Anulează')}
               </button>
+            </div>
+          </div>
+        )}
             </div>
           </div>
         )}
