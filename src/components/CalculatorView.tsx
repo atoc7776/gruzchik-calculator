@@ -98,6 +98,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const pcsUnit = tr(lang, 'шт', 'buc');
   const rollUnit = tr(lang, 'рул.', 'rol.');
 
+  const [showConditions, setShowConditions] = useState(false);
   const [showSpecialModes, setShowSpecialModes] = useState(false);
 
   const update = (patch: Partial<CalculatorState>) => {
@@ -305,6 +306,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   if (state.heavyEnabled) {
     activeSpecialNames.push(tr(lang, 'Пианино / >80 кг', 'Pianină / >80 kg'));
   }
+
+  const hasConditionsActive = state.doubleRateEnabled || state.suburbEnabled;
 
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-60 lg:pb-10 space-y-4">
@@ -1037,187 +1040,243 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             )}
           </section>
 
-          {/* Surcharges, Conditions, Address, Source & Note (directly below Hourly Work) */}
-          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex items-center gap-2.5 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-[#FACC15]">
-                <SlidersHorizontal className="h-4 w-4" />
-              </span>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {tr(
-                    lang,
-                    'Дополнительные условия / Надбавки',
-                    'Condiții suplimentare / Adaosuri'
-                  )}
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  {tr(
-                    lang,
-                    'При ×2 удваивается только базовая стоимость работ',
-                    'La ×2 se dublează doar costul de bază al lucrărilor'
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="divide-y divide-slate-100 px-4">
-              {/* Toggle 1: Tariff x2 */}
-              <div
-                className={`flex items-center justify-between gap-3 py-3 transition-colors ${
-                  state.doubleRateEnabled ? 'bg-orange-50/75 -mx-4 px-4' : ''
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                      state.doubleRateEnabled
-                        ? 'bg-amber-200/80 text-amber-950'
-                        : 'bg-slate-100 text-slate-800'
-                    }`}
-                  >
-                    <Moon className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900">
+          {/* Compact Collapsible Surcharges / Additional Conditions Accordion */}
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors ${
+              hasConditionsActive
+                ? 'border-amber-300 bg-orange-50/45'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowConditions((v) => !v)}
+              aria-expanded={showConditions}
+              className={`flex w-full min-h-[52px] items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
+                hasConditionsActive
+                  ? 'bg-orange-100/60 hover:bg-orange-100/80'
+                  : 'bg-slate-50/70 hover:bg-slate-100/80'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    hasConditionsActive
+                      ? 'bg-amber-200/80 text-amber-950'
+                      : 'bg-slate-900 text-[#FACC15]'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-sm font-bold text-slate-900">
                       {tr(
                         lang,
-                        `Тариф ×${tariffs.nightWeekendMultiplier} (ночь / выходной)`,
-                        `Tarif ×${tariffs.nightWeekendMultiplier} (noapte / weekend)`
+                        'Дополнительные условия / Надбавки',
+                        'Condiții suplimentare / Adaosuri'
                       )}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {tr(
-                        lang,
-                        'Ночь (21:00–07:00), выходные и праздники',
-                        'Noapte (21:00–07:00), weekend și sărbători'
-                      )}
-                    </div>
+                    </span>
+                    {state.doubleRateEnabled && (
+                      <span className="inline-flex items-center rounded-md bg-amber-300/90 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-amber-950 shrink-0">
+                        ×{tariffs.nightWeekendMultiplier}
+                      </span>
+                    )}
+                    {state.suburbEnabled && (
+                      <span className="inline-flex items-center rounded-md bg-amber-300/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-950 shrink-0">
+                        {tr(lang, 'Пригород', 'Suburbie')}
+                      </span>
+                    )}
                   </div>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {hasConditionsActive
+                      ? tr(
+                          lang,
+                          'При ×2 удваивается только базовая стоимость работ',
+                          'La ×2 se dublează doar costul de bază al lucrărilor'
+                        )
+                      : tr(
+                          lang,
+                          `Тариф ×${tariffs.nightWeekendMultiplier}, пригород (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${personUnit})`,
+                          `Tarif ×${tariffs.nightWeekendMultiplier}, suburbie (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${personUnit})`
+                        )}
+                  </p>
                 </div>
-                <ToggleSwitch
-                  checked={state.doubleRateEnabled}
-                  onChange={(val) => update({ doubleRateEnabled: val })}
-                  ariaLabel={tr(
-                    lang,
-                    'Включить тариф ×2 за ночь, выходные и праздники',
-                    'Activează tarif ×2 pentru noapte, weekend și sărbători'
-                  )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {state.suburbEnabled && calc.suburbTotal > 0 && (
+                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    +{formatMoney(calc.suburbTotal)} {cur}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`h-4 w-4 text-slate-500 transition-transform duration-200 ${
+                    showConditions ? 'rotate-180' : ''
+                  }`}
                 />
               </div>
+            </button>
 
-              {/* Toggle 2: Suburb */}
-              <div
-                className={`flex items-center justify-between gap-3 py-3 transition-colors ${
-                  state.suburbEnabled ? 'bg-orange-50/75 -mx-4 px-4' : ''
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                      state.suburbEnabled
-                        ? 'bg-amber-200/80 text-amber-950'
-                        : 'bg-slate-100 text-slate-800'
-                    }`}
-                  >
-                    <MapPin className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900">
-                      {tr(
-                        lang,
-                        `Пригород Кишинёва (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${tr(lang, 'чел', 'pers')})`,
-                        `Suburbia Chișinău (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${personUnit})`
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {state.suburbEnabled
-                        ? `${calc.suburbLoadersCount} ${personUnit} × ${formatMoney(tariffs.suburbPerLoaderRate)} = +${formatMoney(calc.suburbTotal)} ${cur}`
-                        : tr(
-                            lang,
-                            `Добавляет по ${formatMoney(tariffs.suburbPerLoaderRate)} ${cur} за каждого грузчика`,
-                            `Adaugă câte ${formatMoney(tariffs.suburbPerLoaderRate)} ${cur} pentru fiecare hamal`
-                          )}
-                    </div>
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={state.suburbEnabled}
-                  onChange={(val) => update({ suburbEnabled: val })}
-                  ariaLabel={tr(
-                    lang,
-                    'Включить доплату за пригород Кишинёва',
-                    'Activează adaousul pentru suburbia Chișinău'
-                  )}
-                />
-              </div>
-
-              {/* Address & Source (for Income Diary only) */}
-              <div className="py-3 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="block space-y-1">
-                    <span className="text-xs font-semibold text-slate-600">
-                      {tr(lang, 'Адрес', 'Adresă')}
+            {showConditions && (
+              <div className="divide-y divide-slate-100 border-t border-slate-200/80 bg-white px-4">
+                {/* Toggle 1: Tariff x2 */}
+                <div
+                  className={`flex items-center justify-between gap-3 py-3 transition-colors ${
+                    state.doubleRateEnabled ? 'bg-orange-50/75 -mx-4 px-4' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                        state.doubleRateEnabled
+                          ? 'bg-amber-200/80 text-amber-950'
+                          : 'bg-slate-100 text-slate-800'
+                      }`}
+                    >
+                      <Moon className="h-4 w-4" />
                     </span>
-                    <AddressAutocompleteInput
-                      lang={lang}
-                      value={state.address}
-                      onChange={(address) => update({ address })}
-                      suggestions={addressSuggestions}
-                      onDeleteSuggestion={onDeleteAddressSuggestion}
-                      onCommitAddress={onCommitAddress}
-                      placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
-                      ariaLabel={tr(lang, 'Адрес', 'Adresă')}
-                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900">
+                        {tr(
+                          lang,
+                          `Тариф ×${tariffs.nightWeekendMultiplier} (ночь / выходной)`,
+                          `Tarif ×${tariffs.nightWeekendMultiplier} (noapte / weekend)`
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {tr(
+                          lang,
+                          'Ночь (21:00–07:00), выходные и праздники',
+                          'Noapte (21:00–07:00), weekend și sărbători'
+                        )}
+                      </div>
+                    </div>
                   </div>
-
-                  <div className="block space-y-1">
-                    <span className="text-xs font-semibold text-slate-600">
-                      {tr(lang, 'От кого / источник', 'De la cine / sursă')}
-                    </span>
-                    <SourceInputWithTags
-                      lang={lang}
-                      value={state.source}
-                      onChange={(source) => update({ source })}
-                      sourceTags={sourceTags}
-                      placeholder={tr(
-                        lang,
-                        'Напр.: имя, диспетчер',
-                        'Ex.: nume, dispecer'
-                      )}
-                      ariaLabel={tr(
-                        lang,
-                        'От кого / источник',
-                        'De la cine / sursă'
-                      )}
-                    />
-                  </div>
-                </div>
-
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-slate-600">
-                    {tr(
+                  <ToggleSwitch
+                    checked={state.doubleRateEnabled}
+                    onChange={(val) => update({ doubleRateEnabled: val })}
+                    ariaLabel={tr(
                       lang,
-                      'Заметка / нюансы (необязательно)',
-                      'Notă / detalii (opțional)'
+                      'Включить тариф ×2 за ночь, выходные и праздники',
+                      'Activează tarif ×2 pentru noapte, weekend și sărbători'
                     )}
-                  </span>
-                  <input
-                    type="text"
-                    maxLength={500}
-                    value={state.orderComment}
-                    onChange={(e) => update({ orderComment: e.target.value })}
-                    placeholder={tr(
-                      lang,
-                      'Этаж, код двери, детали заказа...',
-                      'Etaj, cod ușă, detalii comandă...'
-                    )}
-                    aria-label={tr(lang, 'Заметка', 'Notă')}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
                   />
-                </label>
+                </div>
+
+                {/* Toggle 2: Suburb */}
+                <div
+                  className={`flex items-center justify-between gap-3 py-3 transition-colors ${
+                    state.suburbEnabled ? 'bg-orange-50/75 -mx-4 px-4' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                        state.suburbEnabled
+                          ? 'bg-amber-200/80 text-amber-950'
+                          : 'bg-slate-100 text-slate-800'
+                      }`}
+                    >
+                      <MapPin className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900">
+                        {tr(
+                          lang,
+                          `Пригород Кишинёва (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${tr(lang, 'чел', 'pers')})`,
+                          `Suburbia Chișinău (+${formatMoney(tariffs.suburbPerLoaderRate)} ${cur}/${personUnit})`
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {state.suburbEnabled
+                          ? `${calc.suburbLoadersCount} ${personUnit} × ${formatMoney(tariffs.suburbPerLoaderRate)} = +${formatMoney(calc.suburbTotal)} ${cur}`
+                          : tr(
+                              lang,
+                              `Добавляет по ${formatMoney(tariffs.suburbPerLoaderRate)} ${cur} за каждого грузчика`,
+                              `Adaugă câte ${formatMoney(tariffs.suburbPerLoaderRate)} ${cur} pentru fiecare hamal`
+                            )}
+                      </div>
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={state.suburbEnabled}
+                    onChange={(val) => update({ suburbEnabled: val })}
+                    ariaLabel={tr(
+                      lang,
+                      'Включить доплату за пригород Кишинёва',
+                      'Activează adaousul pentru suburbia Chișinău'
+                    )}
+                  />
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Address, Source / Tag & Note (directly accessible for active order draft) */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-600">
+                  {tr(lang, 'Адрес', 'Adresă')}
+                </span>
+                <AddressAutocompleteInput
+                  lang={lang}
+                  value={state.address}
+                  onChange={(address) => update({ address })}
+                  suggestions={addressSuggestions}
+                  onDeleteSuggestion={onDeleteAddressSuggestion}
+                  onCommitAddress={onCommitAddress}
+                  placeholder={tr(lang, 'Напр.: Дачия 50', 'Ex.: Dacia 50')}
+                  ariaLabel={tr(lang, 'Адрес', 'Adresă')}
+                />
+              </div>
+
+              <div className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-600">
+                  {tr(lang, 'От кого / источник', 'De la cine / sursă')}
+                </span>
+                <SourceInputWithTags
+                  lang={lang}
+                  value={state.source}
+                  onChange={(source) => update({ source })}
+                  sourceTags={sourceTags}
+                  placeholder={tr(
+                    lang,
+                    'Напр.: имя, диспетчер',
+                    'Ex.: nume, dispecer'
+                  )}
+                  ariaLabel={tr(
+                    lang,
+                    'От кого / источник',
+                    'De la cine / sursă'
+                  )}
+                />
               </div>
             </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-slate-600">
+                {tr(
+                  lang,
+                  'Заметка / нюансы (необязательно)',
+                  'Notă / detalii (opțional)'
+                )}
+              </span>
+              <input
+                type="text"
+                maxLength={500}
+                value={state.orderComment}
+                onChange={(e) => update({ orderComment: e.target.value })}
+                placeholder={tr(
+                  lang,
+                  'Этаж, код двери, детали заказа...',
+                  'Etaj, cod ușă, detalii comandă...'
+                )}
+                aria-label={tr(lang, 'Заметка', 'Notă')}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
+              />
+            </label>
           </section>
 
           {/* Compact Collapsible Rare Special Calculations (Materials, Roofing, Piano & Heavy >80kg) */}
