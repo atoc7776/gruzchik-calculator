@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|sw\\.js|workbox-.*\\.js|registerSW\\.js|manifest\\.webmanifest|.*\\.(?:png|jpg|jpeg|svg|ico|webp|js|css|json|woff2?)$).*)",
+      "source": "/((?!assets/|__/auth/|__/firebase/|sw\\.js|workbox-.*\\.js|registerSW\\.js|manifest\\.webmanifest|.*\\.(?:png|jpg|jpeg|svg|ico|webp|js|css|json|woff2?)$).*)",
       "destination": "/index.html"
     }
   ]

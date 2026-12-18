@@ -68,13 +68,105 @@ export const auth = authInstance;
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export async function completeRedirectSignIn(): Promise<User | null> {
-  if (!auth) return null;
+const AUTH_REDIRECT_ATTEMPT_KEY = 'gruzchik_auth_redirect_attempt_v1';
+const REDIRECT_ATTEMPT_TTL_MS = 2 * 60 * 1000;
+let redirectFailedThisSession = false;
+
+export interface RedirectSignInOutcome {
+  user: User | null;
+  errorCode?: string;
+  errorMessage?: string;
+  redirectAttempted: boolean;
+}
+
+function isMobileOrStandalone(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+  const ua = navigator.userAgent.toLowerCase();
+  const isMobileUA =
+    /android|iphone|ipad|ipod|mobile|blackberry|iemobile|opera mini/.test(ua);
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone ===
+      true;
+  return isMobileUA || isStandalone;
+}
+
+function readPendingRedirectAttempt(): boolean {
   try {
-    const result = await getRedirectResult(auth);
-    return result?.user ?? null;
+    const raw = sessionStorage.getItem(AUTH_REDIRECT_ATTEMPT_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { ts?: number };
+    if (typeof parsed?.ts === 'number') {
+      return Date.now() - parsed.ts < REDIRECT_ATTEMPT_TTL_MS;
+    }
+    return true;
   } catch {
-    return null;
+    return false;
+  }
+}
+
+function markPendingRedirectAttempt(): void {
+  try {
+    sessionStorage.setItem(
+      AUTH_REDIRECT_ATTEMPT_KEY,
+      JSON.stringify({ ts: Date.now() })
+    );
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
+
+function clearPendingRedirectAttempt(): void {
+  try {
+    sessionStorage.removeItem(AUTH_REDIRECT_ATTEMPT_KEY);
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
+
+export async function completeRedirectSignIn(): Promise<RedirectSignInOutcome> {
+  if (!auth) {
+    return { user: null, redirectAttempted: false };
+  }
+  const wasPending = readPendingRedirectAttempt();
+  try {
+    const result = await Promise.race([
+      getRedirectResult(auth),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+    ]);
+    if (result?.user) {
+      redirectFailedThisSession = false;
+      return { user: result.user, redirectAttempted: wasPending };
+    }
+    if (wasPending && !auth.currentUser) {
+      redirectFailedThisSession = true;
+      return {
+        user: null,
+        errorCode: 'auth/redirect-session-lost',
+        errorMessage:
+          'Redirect returned without an active Google session (third-party cookies/storage may be blocked).',
+        redirectAttempted: true,
+      };
+    }
+    return { user: null, redirectAttempted: wasPending };
+  } catch (err) {
+    redirectFailedThisSession = true;
+    const code =
+      (err as { code?: string })?.code ||
+      (err instanceof Error ? err.name : 'auth/redirect-failed');
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      user: null,
+      errorCode: code,
+      errorMessage: message,
+      redirectAttempted: wasPending,
+    };
+  } finally {
+    if (wasPending) {
+      clearPendingRedirectAttempt();
+    }
   }
 }
 
@@ -84,16 +176,24 @@ export async function signInWithGoogle(): Promise<User | 'redirect'> {
   }
   try {
     const result = await signInWithPopup(auth, googleProvider);
+    redirectFailedThisSession = false;
+    clearPendingRedirectAttempt();
     return result.user;
   } catch (err) {
     const code = (err as { code?: string })?.code;
     const isTopLevel =
       typeof window !== 'undefined' && window.self === window.top;
+    // Desktop browsers often fail cross-origin redirect due to storage partitioning
+    // or non-allowlisted redirect URIs. Prefer popup on desktop; allow one-shot
+    // redirect fallback only on mobile/standalone top-level browsers.
     if (
       isTopLevel &&
+      isMobileOrStandalone() &&
+      !redirectFailedThisSession &&
       (code === 'auth/popup-blocked' ||
         code === 'auth/operation-not-supported-in-this-environment')
     ) {
+      markPendingRedirectAttempt();
       await signInWithRedirect(auth, googleProvider);
       return 'redirect';
     }
@@ -102,8 +202,49 @@ export async function signInWithGoogle(): Promise<User | 'redirect'> {
 }
 
 export async function signOutUser(): Promise<void> {
+  clearPendingRedirectAttempt();
   if (!auth) return;
   await signOut(auth);
+}
+
+export function extractFirebaseErrorCodeAndMessage(err: unknown): {
+  code: string;
+  rawMessage: string;
+} {
+  const errObj = err as { code?: unknown; message?: unknown } | null;
+  let rawMessage =
+    err instanceof Error
+      ? err.message
+      : typeof errObj?.message === 'string'
+        ? errObj.message
+        : String(err ?? '');
+  let code = typeof errObj?.code === 'string' ? errObj.code : '';
+
+  if (rawMessage.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawMessage) as { error?: string };
+      if (typeof parsed?.error === 'string') {
+        rawMessage = parsed.error;
+      }
+    } catch {
+      // Keep rawMessage
+    }
+  }
+
+  if (!code) {
+    const codeMatch = rawMessage.match(
+      /(auth\/[a-z0-9-]+|permission-denied|unavailable|failed-precondition|resource-exhausted|unauthenticated)/i
+    );
+    if (codeMatch) {
+      code = codeMatch[1].toLowerCase();
+    } else if (/missing or insufficient permissions/i.test(rawMessage)) {
+      code = 'permission-denied';
+    } else if (/client is offline/i.test(rawMessage)) {
+      code = 'unavailable';
+    }
+  }
+
+  return { code, rawMessage };
 }
 
 export enum OperationType {

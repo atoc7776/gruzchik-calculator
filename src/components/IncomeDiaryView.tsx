@@ -22,6 +22,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  Loader2,
   LogOut,
   MapPin,
   Pencil,
@@ -34,6 +35,7 @@ import {
   TrendingDown,
   TrendingUp,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -83,7 +85,9 @@ interface IncomeDiaryViewProps {
   onCommitAddress?: (address: string) => void;
   user: User | null;
   authReady: boolean;
+  isSigningIn: boolean;
   authError: string | null;
+  syncError: string | null;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
   newEntriesSinceBackup: number;
   backupSnoozeAt: number;
@@ -92,6 +96,7 @@ interface IncomeDiaryViewProps {
   onSignInGoogle: () => void;
   onSignOutGoogle: () => void;
   onManualSync: () => void;
+  onDismissAuthError?: () => void;
   onAddEntry: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
   onUpdateEntry: (updated: IncomeEntry) => void;
   onDeleteEntry: (id: string) => void;
@@ -140,7 +145,9 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   onCommitAddress,
   user,
   authReady,
+  isSigningIn,
   authError,
+  syncError,
   syncStatus,
   newEntriesSinceBackup,
   backupSnoozeAt,
@@ -149,6 +156,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   onSignInGoogle,
   onSignOutGoogle,
   onManualSync,
+  onDismissAuthError,
   onAddEntry,
   onUpdateEntry,
   onDeleteEntry,
@@ -1687,19 +1695,39 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               <button
                 type="button"
                 onClick={onSignInGoogle}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-xs font-bold text-[#FACC15] hover:bg-slate-800 shadow-xs whitespace-nowrap"
+                disabled={isSigningIn}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-xs font-bold text-[#FACC15] hover:bg-slate-800 disabled:opacity-60 shadow-xs whitespace-nowrap"
               >
-                <Cloud className="h-4 w-4 shrink-0" />
+                {isSigningIn ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                ) : (
+                  <Cloud className="h-4 w-4 shrink-0" />
+                )}
                 <span>
-                  {tr(lang, 'Войти через Google', 'Conectare cu Google')}
+                  {isSigningIn
+                    ? tr(lang, 'Вход...', 'Conectare...')
+                    : tr(lang, 'Войти через Google', 'Conectare cu Google')}
                 </span>
               </button>
             )}
           </div>
         </div>
-        {authError && !user && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
-            {authError}
+        {(authError || syncError) && (
+          <div className="flex items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+              <span className="break-words">{authError || syncError}</span>
+            </div>
+            {onDismissAuthError && (
+              <button
+                type="button"
+                onClick={onDismissAuthError}
+                aria-label={tr(lang, 'Скрыть сообщение', 'Ascunde mesajul')}
+                className="shrink-0 rounded-md p-0.5 text-amber-700 hover:bg-amber-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         )}
       </section>

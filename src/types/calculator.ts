@@ -201,6 +201,7 @@ export interface IncomeEntry {
   orderTotal?: number; // Полная сумма заказа для справки
   summary: string; // Краткое описание работ
   createdAt: string; // ISO timestamp
+  updatedAt?: string; // ISO timestamp последнего изменения
 
   tipsTotal?: number; // Общая сумма чаевых по заказу
   tipsPerLoader?: number; // Доля чаевых на 1 грузчика
@@ -224,4 +225,5 @@ export interface Preorder {
   source?: string; // От кого / источник заказа
   comment?: string;
   createdAt: string; // ISO timestamp
+  updatedAt?: string; // ISO timestamp последнего изменения
 }

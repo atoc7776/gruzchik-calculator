@@ -115,13 +115,22 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['ownerId', 'tariffs', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'tariffs', 'sourceTags', 'suppressedAddresses', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'tariffs',
+          'sourceTags',
+          'suppressedAddresses',
+          'customAddresses',
+          'createdAt',
+          'updatedAt'
+        ]) &&
         isValidId(data.ownerId) &&
         data.ownerId == userId &&
         data.ownerId == request.auth.uid &&
         isValidTariffs(data.tariffs) &&
         (!('sourceTags' in data) || (data.sourceTags is list && data.sourceTags.size() <= 50 && (data.sourceTags.size() == 0 || (data.sourceTags[0] is string && data.sourceTags[0].size() <= 50)))) &&
         (!('suppressedAddresses' in data) || (data.suppressedAddresses is list && data.suppressedAddresses.size() <= 200 && (data.suppressedAddresses.size() == 0 || (data.suppressedAddresses[0] is string && data.suppressedAddresses[0].size() <= 300)))) &&
+        (!('customAddresses' in data) || (data.customAddresses is list && data.customAddresses.size() <= 400 && (data.customAddresses.size() == 0 || (data.customAddresses[0] is string && data.customAddresses[0].size() <= 300)))) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -239,7 +248,7 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['tariffs', 'sourceTags', 'suppressedAddresses', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['tariffs', 'sourceTags', 'suppressedAddresses', 'customAddresses', 'updatedAt']);
       allow delete: if isVerifiedOwner(userId) && isValidId(userId);
 
       match /entries/{entryId} {

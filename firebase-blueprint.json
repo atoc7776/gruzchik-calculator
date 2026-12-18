@@ -23,6 +23,10 @@
           "type": "array",
           "description": "Normalized address keys deleted from autocomplete suggestions."
         },
+        "customAddresses": {
+          "type": "array",
+          "description": "User-saved custom street and address hints for autocomplete."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
+  AlertTriangle,
   Calculator,
   CalendarDays,
   CheckCircle2,
   Clock,
   Cloud,
   CloudOff,
+  Loader2,
   Settings,
+  X,
 } from 'lucide-react';
 import { CalculatorView } from './components/CalculatorView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -17,10 +20,12 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PreordersView } from './components/PreordersView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SplashScreen } from './components/SplashScreen';
+import { SyncConflictModal } from './components/SyncConflictModal';
 import { TariffSettingsModal } from './components/TariffSettingsModal';
 import {
   auth,
   completeRedirectSignIn,
+  extractFirebaseErrorCodeAndMessage,
   isCloudSyncConfigured,
   signInWithGoogle,
   signOutUser,
@@ -56,6 +61,10 @@ import {
   normalizeAddressKey,
 } from './utils/addressSuggestions';
 import {
+  analyzeSyncState,
+  executeSyncResolution,
+  fetchCloudState,
+  pushCustomAddresses,
   pushEntryCreate,
   pushEntryDelete,
   pushEntryUpdate,
@@ -70,8 +79,11 @@ import {
   sortPreorders,
   subscribeUserEntries,
   subscribeUserPreorders,
-  syncOnSignIn,
-  syncPreordersOnSignIn,
+  subscribeUserProfile,
+  type CloudStateSnapshot,
+  type LocalSyncState,
+  type SyncAnalysisResult,
+  type SyncResolutionChoice,
 } from './utils/cloudSync';
 import {
   DEFAULT_CHISINAU_STREETS,
@@ -176,10 +188,19 @@ export default function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<
     'idle' | 'syncing' | 'synced' | 'error'
   >('idle');
+  const [pendingConflict, setPendingConflict] = useState<{
+    uid: string;
+    local: LocalSyncState;
+    cloud: CloudStateSnapshot;
+    analysis: SyncAnalysisResult;
+  } | null>(null);
+  const [isResolvingConflict, setIsResolvingConflict] = useState(false);
 
   const latestEntriesRef = useRef(incomeEntries);
   latestEntriesRef.current = incomeEntries;
@@ -191,8 +212,13 @@ export default function App() {
   latestSourceTagsRef.current = sourceTags;
   const latestSuppressedRef = useRef(suppressedAddresses);
   latestSuppressedRef.current = suppressedAddresses;
+  const latestCustomAddressesRef = useRef(customAddresses);
+  latestCustomAddressesRef.current = customAddresses;
   const latestLangRef = useRef(language);
   latestLangRef.current = language;
+  const unsubEntriesRef = useRef<(() => void) | null>(null);
+  const unsubPreordersRef = useRef<(() => void) | null>(null);
+  const unsubProfileRef = useRef<(() => void) | null>(null);
   const saveCooldownRef = useRef<number>(0);
   const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -269,53 +295,251 @@ export default function App() {
     };
   }, []);
 
+  const formatAuthError = useCallback(
+    (code: string, rawMessage: string, lang: AppLanguage): string => {
+      const host =
+        typeof window !== 'undefined' ? window.location.hostname : '';
+      if (code === 'auth/unauthorized-domain') {
+        return tr(
+          lang,
+          `Домен «${host}» не разрешён для входа Google (${code}). Откройте основную ссылку приложения или добавьте домен в Firebase Console → Authentication → Authorized domains.`,
+          `Domeniul «${host}» nu este autorizat pentru Google (${code}). Deschideți linkul principal sau adăugați domeniul în Firebase Console → Authorized domains.`
+        );
+      }
+      if (code === 'auth/popup-blocked') {
+        return tr(
+          lang,
+          `Браузер заблокировал всплывающее окно Google (${code}). Разрешите всплывающие окна для этого сайта в адресной строке и нажмите «Войти через Google» снова.`,
+          `Browserul a blocat fereastra pop-up Google (${code}). Permiteți pop-up-urile pentru acest site și încercați din nou.`
+        );
+      }
+      if (code === 'auth/popup-closed-by-user') {
+        return tr(
+          lang,
+          `Окно входа Google было закрыто до завершения авторизации (${code}). Нажмите «Войти через Google» ещё раз.`,
+          `Fereastra de conectare Google a fost închisă înainte de finalizare (${code}). Încercați din nou.`
+        );
+      }
+      if (code === 'auth/cancelled-popup-request') {
+        return tr(
+          lang,
+          `Запрос на вход был отменён новым нажатием (${code}). Попробуйте ещё раз.`,
+          `Cererea de conectare a fost anulată (${code}). Încercați din nou.`
+        );
+      }
+      if (code === 'auth/redirect-session-lost') {
+        return tr(
+          lang,
+          `Браузер вернулся после входа, но заблокировал сохранение сессии (${code}). Включите сторонние cookies или разрешите всплывающие окна для входа через Google.`,
+          `Browserul a revenit, dar a blocat salvarea sesiunii (${code}). Permiteți cookie-urile sau pop-up-urile pentru conectarea cu Google.`
+        );
+      }
+      if (code === 'auth/operation-not-allowed') {
+        return tr(
+          lang,
+          `Вход через Google отключён в настройках Firebase Authentication (${code}).`,
+          `Conectarea Google nu este activată în Firebase Authentication (${code}).`
+        );
+      }
+      if (code === 'auth/network-request-failed') {
+        return tr(
+          lang,
+          `Нет ответа от серверов Google при входе (${code}). Проверьте интернет или отключите блокировщик рекламы/трекеров.`,
+          `Eroare de rețea la conectarea cu Google (${code}). Verificați conexiunea sau dezactivați ad-blockerul.`
+        );
+      }
+      if (code === 'auth/not-configured') {
+        return tr(
+          lang,
+          'На этом адресе не задана конфигурация Firebase для облачной синхронизации.',
+          'Configurația Firebase pentru sincronizare nu este setată pe acest site.'
+        );
+      }
+      const detail = code || rawMessage || 'unknown';
+      return `${tr(
+        lang,
+        'Ошибка входа через Google',
+        'Eroare conectare Google'
+      )} (${detail})`;
+    },
+    []
+  );
+
+  const formatSyncError = useCallback(
+    (err: unknown, lang: AppLanguage): string => {
+      const { code, rawMessage } = extractFirebaseErrorCodeAndMessage(err);
+      if (code === 'permission-denied') {
+        return tr(
+          lang,
+          `Нет прав доступа к облачным данным (${code}). Попробуйте выйти и войти через Google повторно.`,
+          `Acces refuzat la datele din cloud (${code}). Deconectați-vă și conectați-vă din nou cu Google.`
+        );
+      }
+      if (code === 'unavailable') {
+        return tr(
+          lang,
+          `Нет связи с облаком Firestore (${code}). Данные сохранены локально и синхронизируются при подключении к сети.`,
+          `Fără conexiune cu cloudul Firestore (${code}). Datele sunt salvate local.`
+        );
+      }
+      if (code === 'resource-exhausted') {
+        return tr(
+          lang,
+          `Превышена дневная квота облачной базы данных (${code}). Данные сохраняются локально.`,
+          `Cota zilnică a bazei de date a fost depășită (${code}). Datele sunt salvate local.`
+        );
+      }
+      const detail = code || rawMessage.slice(0, 140) || 'unknown';
+      return `${tr(
+        lang,
+        'Ошибка синхронизации с облаком',
+        'Eroare sincronizare cloud'
+      )} (${detail})`;
+    },
+    []
+  );
+
+  const detachCloudListeners = useCallback(() => {
+    if (unsubEntriesRef.current) {
+      unsubEntriesRef.current();
+      unsubEntriesRef.current = null;
+    }
+    if (unsubPreordersRef.current) {
+      unsubPreordersRef.current();
+      unsubPreordersRef.current = null;
+    }
+    if (unsubProfileRef.current) {
+      unsubProfileRef.current();
+      unsubProfileRef.current = null;
+    }
+  }, []);
+
+  const attachCloudListeners = useCallback(
+    (uid: string) => {
+      detachCloudListeners();
+      const handleSnapshotError = (err: Error) => {
+        setSyncStatus('error');
+        setSyncError(formatSyncError(err, latestLangRef.current));
+      };
+
+      unsubEntriesRef.current = subscribeUserEntries(
+        uid,
+        (cloudEntries) => {
+          setIncomeEntries(cloudEntries);
+          setSyncStatus('synced');
+          setSyncError(null);
+        },
+        handleSnapshotError
+      );
+
+      unsubPreordersRef.current = subscribeUserPreorders(
+        uid,
+        (cloudPreorders) => {
+          setPreorders(cloudPreorders);
+          setSyncStatus('synced');
+          setSyncError(null);
+        },
+        handleSnapshotError
+      );
+
+      unsubProfileRef.current = subscribeUserProfile(
+        uid,
+        (profile) => {
+          if (profile.tariffs) setTariffs(profile.tariffs);
+          if (profile.sourceTags !== null) setSourceTags(profile.sourceTags);
+          if (profile.suppressedAddresses !== null) {
+            setSuppressedAddresses(profile.suppressedAddresses);
+          }
+          if (profile.customAddresses !== null) {
+            setCustomAddresses(profile.customAddresses);
+          }
+        },
+        handleSnapshotError
+      );
+    },
+    [detachCloudListeners, formatSyncError]
+  );
+
+  const applySyncedState = useCallback((synced: LocalSyncState) => {
+    setIncomeEntries(synced.entries);
+    setPreorders(synced.preorders);
+    setTariffs(synced.tariffs);
+    setSourceTags(synced.sourceTags);
+    setSuppressedAddresses(synced.suppressedAddresses);
+    setCustomAddresses(synced.customAddresses);
+  }, []);
+
+  const getLocalSyncSnapshot = useCallback(
+    (): LocalSyncState => ({
+      entries: latestEntriesRef.current,
+      preorders: latestPreordersRef.current,
+      tariffs: latestTariffsRef.current,
+      sourceTags: latestSourceTagsRef.current,
+      suppressedAddresses: latestSuppressedRef.current,
+      customAddresses: latestCustomAddressesRef.current,
+    }),
+    []
+  );
+
   const runInitialCloudSync = useCallback(
-    async (firebaseUser: User) => {
+    async (firebaseUser: User): Promise<boolean> => {
       setSyncStatus('syncing');
+      setSyncError(null);
       try {
-        const [entryResult, mergedPreorders] = await Promise.all([
-          syncOnSignIn(
-            firebaseUser.uid,
-            latestEntriesRef.current,
-            latestTariffsRef.current,
-            latestSourceTagsRef.current,
-            latestSuppressedRef.current
-          ),
-          syncPreordersOnSignIn(
-            firebaseUser.uid,
-            latestPreordersRef.current
-          ),
-        ]);
-        setIncomeEntries(entryResult.mergedEntries);
-        setPreorders(mergedPreorders);
-        if (entryResult.cloudTariffs) {
-          setTariffs(entryResult.cloudTariffs);
+        const cloud = await fetchCloudState(firebaseUser.uid);
+        const local = getLocalSyncSnapshot();
+        const analysis = analyzeSyncState(local, cloud);
+
+        if (analysis.needsUserChoice) {
+          detachCloudListeners();
+          setPendingConflict({
+            uid: firebaseUser.uid,
+            local,
+            cloud,
+            analysis,
+          });
+          setSyncStatus('idle');
+          return false;
         }
-        if (entryResult.cloudSourceTags !== null) {
-          setSourceTags(entryResult.cloudSourceTags);
-        }
-        if (entryResult.cloudSuppressedAddresses !== null) {
-          setSuppressedAddresses(entryResult.cloudSuppressedAddresses);
-        }
+
+        const result = await executeSyncResolution(
+          firebaseUser.uid,
+          analysis.recommendedChoice,
+          local,
+          cloud
+        );
+        applySyncedState(result);
+        setPendingConflict(null);
         setSyncStatus('synced');
-        if (
-          entryResult.downloadedCount > 0 ||
-          entryResult.uploadedCount > 0
-        ) {
+        attachCloudListeners(firebaseUser.uid);
+
+        if (result.downloadedCount > 0 || result.uploadedCount > 0) {
           const curLang = latestLangRef.current;
           showToast(
             tr(
               curLang,
-              `Синхронизировано с Google (в облако: ${entryResult.uploadedCount}, с облака: ${entryResult.downloadedCount})`,
-              `Sincronizat cu Google (încărcat: ${entryResult.uploadedCount}, descărcat: ${entryResult.downloadedCount})`
+              `Синхронизировано с Google (в облако: ${result.uploadedCount}, с облака: ${result.downloadedCount})`,
+              `Sincronizat cu Google (încărcat: ${result.uploadedCount}, descărcat: ${result.downloadedCount})`
             )
           );
         }
-      } catch {
+        return true;
+      } catch (err) {
         setSyncStatus('error');
+        const msg = formatSyncError(err, latestLangRef.current);
+        setSyncError(msg);
+        showToast(msg);
+        return false;
       }
     },
-    [showToast]
+    [
+      applySyncedState,
+      attachCloudListeners,
+      detachCloudListeners,
+      formatSyncError,
+      getLocalSyncSnapshot,
+      showToast,
+    ]
   );
 
   useEffect(() => {
@@ -323,61 +547,104 @@ export default function App() {
       setAuthReady(true);
       return;
     }
-    void completeRedirectSignIn();
-    let unsubscribeEntriesSnapshot: (() => void) | null = null;
-    let unsubscribePreordersSnapshot: (() => void) | null = null;
 
-    const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (unsubscribeEntriesSnapshot) {
-        unsubscribeEntriesSnapshot();
-        unsubscribeEntriesSnapshot = null;
-      }
-      if (unsubscribePreordersSnapshot) {
-        unsubscribePreordersSnapshot();
-        unsubscribePreordersSnapshot = null;
-      }
-      setUser(firebaseUser);
-      setAuthReady(true);
+    let cancelled = false;
+    let unsubscribeAuth: (() => void) | null = null;
 
-      if (!firebaseUser) {
-        setSyncStatus('idle');
-        return;
-      }
-
-      await runInitialCloudSync(firebaseUser);
-
-      unsubscribeEntriesSnapshot = subscribeUserEntries(
-        firebaseUser.uid,
-        (cloudEntries) => {
-          setIncomeEntries(cloudEntries);
-          setSyncStatus('synced');
-        },
-        () => {
-          setSyncStatus('error');
+    const initAuth = async () => {
+      try {
+        const redirectOutcome = await completeRedirectSignIn();
+        if (!cancelled && redirectOutcome.errorCode) {
+          const msg = formatAuthError(
+            redirectOutcome.errorCode,
+            redirectOutcome.errorMessage || '',
+            latestLangRef.current
+          );
+          setAuthError(msg);
+          showToast(msg);
         }
-      );
-
-      unsubscribePreordersSnapshot = subscribeUserPreorders(
-        firebaseUser.uid,
-        (cloudPreorders) => {
-          setPreorders(cloudPreorders);
-          setSyncStatus('synced');
-        },
-        () => {
-          setSyncStatus('error');
+      } catch (err) {
+        if (!cancelled) {
+          const { code, rawMessage } = extractFirebaseErrorCodeAndMessage(err);
+          const msg = formatAuthError(code, rawMessage, latestLangRef.current);
+          setAuthError(msg);
         }
-      );
-    });
+      }
+
+      if (cancelled || !auth) return;
+
+      unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+        if (cancelled) return;
+        detachCloudListeners();
+        setUser(firebaseUser);
+        setAuthReady(true);
+
+        if (!firebaseUser) {
+          setPendingConflict(null);
+          setSyncStatus('idle');
+          setSyncError(null);
+          return;
+        }
+
+        setAuthError(null);
+        await runInitialCloudSync(firebaseUser);
+      });
+    };
+
+    void initAuth();
 
     return () => {
-      unsubscribeAuth();
-      if (unsubscribeEntriesSnapshot) unsubscribeEntriesSnapshot();
-      if (unsubscribePreordersSnapshot) unsubscribePreordersSnapshot();
+      cancelled = true;
+      if (unsubscribeAuth) unsubscribeAuth();
+      detachCloudListeners();
     };
-  }, [runInitialCloudSync]);
+  }, [detachCloudListeners, formatAuthError, runInitialCloudSync, showToast]);
+
+  const handleResolveSyncConflict = async (choice: SyncResolutionChoice) => {
+    if (!pendingConflict || isResolvingConflict) return;
+    setIsResolvingConflict(true);
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const result = await executeSyncResolution(
+        pendingConflict.uid,
+        choice,
+        pendingConflict.local,
+        pendingConflict.cloud
+      );
+      applySyncedState(result);
+      const resolvedUid = pendingConflict.uid;
+      setPendingConflict(null);
+      setSyncStatus('synced');
+      attachCloudListeners(resolvedUid);
+      showToast(
+        tr(language, 'Синхронизация выполнена', 'Sincronizare finalizată')
+      );
+    } catch (err) {
+      setSyncStatus('error');
+      const msg = formatSyncError(err, language);
+      setSyncError(msg);
+      showToast(msg);
+    } finally {
+      setIsResolvingConflict(false);
+    }
+  };
+
+  const handleCancelSyncConflict = async () => {
+    setPendingConflict(null);
+    setSyncStatus('idle');
+    try {
+      await signOutUser();
+    } catch {
+      // Ignore sign-out errors
+    }
+  };
 
   const handleSignInGoogle = async () => {
+    if (isSigningIn) return;
     setAuthError(null);
+    setSyncError(null);
+    setIsSigningIn(true);
     try {
       const res = await signInWithGoogle();
       if (res !== 'redirect') {
@@ -390,62 +657,20 @@ export default function App() {
         );
       }
     } catch (err) {
-      const code =
-        (err as { code?: string })?.code ||
-        (err instanceof Error ? err.message : '');
-      if (
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request'
-      ) {
-        return;
-      }
-
-      const host =
-        typeof window !== 'undefined' ? window.location.hostname : '';
-      let detailed = tr(
-        language,
-        'Не удалось войти через Google. Проверьте подключение к интернету.',
-        'Nu s-a putut efectua conectarea cu Google. Verificați conexiunea.'
-      );
-      if (code === 'auth/unauthorized-domain') {
-        detailed = tr(
-          language,
-          `Вход заблокирован для адреса «${host}». Откройте приложение по основной ссылке AI Studio или добавьте этот домен в Firebase Console → Authentication → Authorized domains.`,
-          `Conectarea este blocată pentru domeniul «${host}». Deschideți linkul principal AI Studio sau adăugați domeniul în Firebase Console → Authentication → Authorized domains.`
-        );
-      } else if (code === 'auth/popup-blocked') {
-        detailed = tr(
-          language,
-          'Браузер заблокировал всплывающее окно Google. Разрешите всплывающие окна в настройках браузера и попробуйте снова.',
-          'Browserul a blocat fereastra pop-up Google. Permiteți pop-up-urile și încercați din nou.'
-        );
-      } else if (code === 'auth/operation-not-allowed') {
-        detailed = tr(
-          language,
-          'Вход через Google отключён в настройках Firebase Authentication.',
-          'Conectarea Google nu este activată în Firebase Authentication.'
-        );
-      } else if (code === 'auth/not-configured') {
-        detailed = tr(
-          language,
-          'На этом адресе не задана конфигурация Firebase для облачной синхронизации.',
-          'Configurația Firebase pentru sincronizare nu este setată pe acest site.'
-        );
-      } else if (code) {
-        detailed = `${tr(
-          language,
-          'Ошибка входа через Google',
-          'Eroare conectare Google'
-        )}: ${code}`;
-      }
-
+      const { code, rawMessage } = extractFirebaseErrorCodeAndMessage(err);
+      const detailed = formatAuthError(code, rawMessage, language);
       setAuthError(detailed);
       showToast(detailed);
+    } finally {
+      setIsSigningIn(false);
     }
   };
 
   const handleSignOutGoogle = async () => {
     try {
+      detachCloudListeners();
+      setPendingConflict(null);
+      setSyncError(null);
       await signOutUser();
       showToast(
         tr(
@@ -462,11 +687,13 @@ export default function App() {
   };
 
   const handleManualSync = async () => {
-    if (!user) return;
-    await runInitialCloudSync(user);
-    showToast(
-      tr(language, 'Синхронизация выполнена', 'Sincronizare finalizată')
-    );
+    if (!user || syncStatus === 'syncing') return;
+    const ok = await runInitialCloudSync(user);
+    if (ok) {
+      showToast(
+        tr(language, 'Синхронизация выполнена', 'Sincronizare finalizată')
+      );
+    }
   };
 
   const calc = useMemo(
@@ -497,16 +724,26 @@ export default function App() {
     [incomeEntries, preorders, suppressedAddresses, customAddresses, language]
   );
 
-  const rememberCustomAddress = useCallback((rawAddr?: string) => {
-    const clean = rawAddr?.trim() ?? '';
-    if (clean.length < 2) return;
-    const key = normalizeAddressKey(clean);
-    if (!key) return;
-    setCustomAddresses((prev) => {
+  const rememberCustomAddress = useCallback(
+    (rawAddr?: string) => {
+      const clean = rawAddr?.trim() ?? '';
+      if (clean.length < 2) return;
+      const key = normalizeAddressKey(clean);
+      if (!key) return;
+      const prev = latestCustomAddressesRef.current;
       const filtered = prev.filter((item) => normalizeAddressKey(item) !== key);
-      return sanitizeCustomAddressesList([clean, ...filtered]);
-    });
-  }, []);
+      const next = sanitizeCustomAddressesList([clean, ...filtered]);
+      const changed =
+        next.length !== prev.length || next[0] !== prev[0];
+      setCustomAddresses(next);
+      if (user && changed) {
+        pushCustomAddresses(user.uid, next, latestTariffsRef.current).catch(
+          () => setSyncStatus('error')
+        );
+      }
+    },
+    [user]
+  );
 
   const handleCommitCustomAddress = useCallback(
     (rawAddr: string) => {
@@ -525,9 +762,20 @@ export default function App() {
     (rawAddr: string) => {
       const key = normalizeAddressKey(rawAddr);
       if (!key) return;
-      setCustomAddresses((prev) =>
-        prev.filter((item) => normalizeAddressKey(item) !== key)
+      const prevCustom = latestCustomAddressesRef.current;
+      const nextCustom = prevCustom.filter(
+        (item) => normalizeAddressKey(item) !== key
       );
+      if (nextCustom.length !== prevCustom.length) {
+        setCustomAddresses(nextCustom);
+        if (user) {
+          pushCustomAddresses(
+            user.uid,
+            nextCustom,
+            latestTariffsRef.current
+          ).catch(() => setSyncStatus('error'));
+        }
+      }
       setSuppressedAddresses((prev) => {
         if (prev.includes(key)) return prev;
         const next = sanitizeSuppressedAddressesList([...prev, key]);
@@ -697,10 +945,12 @@ export default function App() {
     unSuppressAddressIfUsed(draftSnapshot.address);
 
     const draft = buildIncomeEntryFromCalculator(draftSnapshot, calc, language);
+    const nowIso = new Date().toISOString();
     const newEntry: IncomeEntry = {
       ...draft,
       id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
 
     setIncomeEntries((prev) => [newEntry, ...prev]);
@@ -724,7 +974,9 @@ export default function App() {
 
     if (user) {
       setSyncStatus('syncing');
-      const ops: Promise<void>[] = [pushEntryCreate(user.uid, newEntry)];
+      const ops: Promise<void>[] = [
+        pushEntryCreate(user.uid, newEntry, latestTariffsRef.current),
+      ];
       if (completedPreorder) {
         ops.push(pushPreorderDelete(user.uid, completedPreorder.id));
       }
@@ -799,17 +1051,19 @@ export default function App() {
     entry: Omit<IncomeEntry, 'id' | 'createdAt'>
   ) => {
     unSuppressAddressIfUsed(entry.address);
+    const nowIso = new Date().toISOString();
     const newEntry: IncomeEntry = {
       ...entry,
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     setIncomeEntries((prev) => [newEntry, ...prev]);
     setNewEntriesSinceBackup(incrementNewEntriesSinceBackup(1));
 
     if (user) {
       setSyncStatus('syncing');
-      pushEntryCreate(user.uid, newEntry)
+      pushEntryCreate(user.uid, newEntry, latestTariffsRef.current)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
@@ -828,12 +1082,16 @@ export default function App() {
 
   const handleUpdateEntry = (updated: IncomeEntry) => {
     unSuppressAddressIfUsed(updated.address);
+    const stamped: IncomeEntry = {
+      ...updated,
+      updatedAt: new Date().toISOString(),
+    };
     setIncomeEntries((prev) =>
-      prev.map((item) => (item.id === updated.id ? updated : item))
+      prev.map((item) => (item.id === stamped.id ? stamped : item))
     );
     if (user) {
       setSyncStatus('syncing');
-      pushEntryUpdate(user.uid, updated)
+      pushEntryUpdate(user.uid, stamped)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
@@ -851,12 +1109,14 @@ export default function App() {
     editingId?: string
   ): Preorder => {
     unSuppressAddressIfUsed(draft.address);
+    const nowIso = new Date().toISOString();
     if (editingId) {
       const existing = preorders.find((p) => p.id === editingId);
       const updated: Preorder = {
         ...draft,
         id: editingId,
-        createdAt: existing?.createdAt || new Date().toISOString(),
+        createdAt: existing?.createdAt || nowIso,
+        updatedAt: nowIso,
       };
       setPreorders((prev) =>
         sortPreorders(prev.map((p) => (p.id === editingId ? updated : p)))
@@ -873,12 +1133,13 @@ export default function App() {
     const created: Preorder = {
       ...draft,
       id: `po-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     setPreorders((prev) => sortPreorders([...prev, created]));
     if (user) {
       setSyncStatus('syncing');
-      pushPreorderCreate(user.uid, created)
+      pushPreorderCreate(user.uid, created, latestTariffsRef.current)
         .then(() => setSyncStatus('synced'))
         .catch(() => setSyncStatus('error'));
     }
@@ -1212,6 +1473,7 @@ export default function App() {
               {authReady && isCloudSyncConfigured && (
                 <button
                   type="button"
+                  disabled={isSigningIn}
                   onClick={() => {
                     if (user) {
                       setActiveTab('income');
@@ -1245,7 +1507,7 @@ export default function App() {
                           'Conectare cu Google'
                         )
                   }
-                  className={`inline-flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl border transition-colors shrink-0 ${
+                  className={`inline-flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl border transition-colors shrink-0 disabled:opacity-60 ${
                     user
                       ? syncStatus === 'error'
                         ? 'border-red-400/50 bg-red-500/20 text-red-300'
@@ -1253,7 +1515,9 @@ export default function App() {
                       : 'border-white/15 bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white'
                   }`}
                 >
-                  {user ? (
+                  {isSigningIn || syncStatus === 'syncing' ? (
+                    <Loader2 className="h-4 w-4 sm:h-5 sm:w-5 animate-spin" />
+                  ) : user ? (
                     <Cloud className="h-4 w-4 sm:h-5 sm:w-5" />
                   ) : (
                     <CloudOff className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -1309,6 +1573,32 @@ export default function App() {
           <div className="h-1 w-full hazard-stripe" aria-hidden="true" />
         </header>
 
+        {/* Visible Google Auth / Sync Error Banner across all tabs */}
+        {(authError || syncError) && (
+          <div className="mx-auto w-full max-w-6xl px-3 sm:px-6 pt-3">
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-amber-950 shadow-xs"
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                <span className="break-words">{authError || syncError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError(null);
+                  setSyncError(null);
+                }}
+                aria-label={tr(language, 'Закрыть', 'Închide')}
+                className="shrink-0 rounded-lg p-1 text-amber-700 hover:bg-amber-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Main Content */}
         <main className="flex-1">
           {activeTab === 'calculator' ? (
@@ -1363,7 +1653,9 @@ export default function App() {
               onCommitAddress={handleCommitCustomAddress}
               user={user}
               authReady={authReady}
+              isSigningIn={isSigningIn}
               authError={authError}
+              syncError={syncError}
               syncStatus={syncStatus}
               newEntriesSinceBackup={newEntriesSinceBackup}
               backupSnoozeAt={backupSnoozeAt}
@@ -1372,6 +1664,10 @@ export default function App() {
               onSignInGoogle={handleSignInGoogle}
               onSignOutGoogle={handleSignOutGoogle}
               onManualSync={handleManualSync}
+              onDismissAuthError={() => {
+                setAuthError(null);
+                setSyncError(null);
+              }}
               onAddEntry={handleAddManualEntry}
               onUpdateEntry={handleUpdateEntry}
               onDeleteEntry={handleDeleteEntry}
@@ -1505,6 +1801,24 @@ export default function App() {
           }
           onNotify={(msg) => showToast(msg)}
         />
+
+        {pendingConflict && (
+          <SyncConflictModal
+            lang={language}
+            isOpen={true}
+            isApplying={isResolvingConflict}
+            localState={pendingConflict.local}
+            cloudState={pendingConflict.cloud}
+            analysis={pendingConflict.analysis}
+            userEmail={user?.email}
+            onResolve={(choice) => {
+              void handleResolveSyncConflict(choice);
+            }}
+            onCancelSignOut={() => {
+              void handleCancelSyncConflict();
+            }}
+          />
+        )}
       </div>
     </ErrorBoundary>
   );
