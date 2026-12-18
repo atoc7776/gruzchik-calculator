@@ -3,6 +3,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  Clock,
   FileText,
   Layers,
   MapPin,
@@ -14,11 +15,14 @@ import {
   SlidersHorizontal,
   Timer,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   AppLanguage,
   CalculationResult,
   CalculatorState,
+  Preorder,
+  ShiftTimerState,
   TariffSettings,
 } from '../types/calculator';
 import {
@@ -40,11 +44,19 @@ interface CalculatorViewProps {
   state: CalculatorState;
   calc: CalculationResult;
   tariffs: TariffSettings;
+  timerState: ShiftTimerState;
+  linkedPreorder?: Preorder | null;
   addressSuggestions: string[];
   onDeleteAddressSuggestion: (address: string) => void;
   onCommitAddress?: (address: string) => void;
   sourceTags: string[];
   onChange: React.Dispatch<React.SetStateAction<CalculatorState>>;
+  onStartTimer: () => void;
+  onPauseTimer: () => void;
+  onResumeTimer: () => void;
+  onResetTimer: () => void;
+  onApplyTimerElapsed: (hours: number, minutes: number) => void;
+  onUnlinkPreorder: () => void;
   onReset: () => void;
   onOpenEstimate: () => void;
   onSaveToIncome: () => void;
@@ -58,11 +70,19 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   state,
   calc,
   tariffs,
+  timerState,
+  linkedPreorder,
   addressSuggestions,
   onDeleteAddressSuggestion,
   onCommitAddress,
   sourceTags,
   onChange,
+  onStartTimer,
+  onPauseTimer,
+  onResumeTimer,
+  onResetTimer,
+  onApplyTimerElapsed,
+  onUnlinkPreorder,
   onReset,
   onOpenEstimate,
   onSaveToIncome,
@@ -291,11 +311,47 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       {/* Top Prominent Order Timer (linked strictly to Hourly Work) */}
       <ShiftTimerWidget
         lang={lang}
-        onStartOrder={() => update({ hourlyEnabled: true })}
-        onApplyElapsed={(hours, minutes) =>
-          update({ hourlyEnabled: true, hours, minutes })
-        }
+        timerState={timerState}
+        onStartOrder={onStartTimer}
+        onPauseOrder={onPauseTimer}
+        onResumeOrder={onResumeTimer}
+        onResetTimer={onResetTimer}
+        onApplyElapsed={onApplyTimerElapsed}
       />
+
+      {state.sourcePreOrderId && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-2 text-xs text-slate-900">
+          <div className="flex items-center gap-2 min-w-0">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+            <span className="truncate font-semibold">
+              {linkedPreorder
+                ? tr(
+                    lang,
+                    `Предзаказ: ${linkedPreorder.orderTime}${linkedPreorder.address.trim() ? ` · ${linkedPreorder.address.trim()}` : ''}`,
+                    `Precomandă: ${linkedPreorder.orderTime}${linkedPreorder.address.trim() ? ` · ${linkedPreorder.address.trim()}` : ''}`
+                  )
+                : tr(
+                    lang,
+                    'Заказ связан с предзаказом',
+                    'Comandă legată de precomandă'
+                  )}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onUnlinkPreorder}
+            aria-label={tr(
+              lang,
+              'Отвязать предзаказ',
+              'Deconectează precomanda'
+            )}
+            className="inline-flex items-center gap-1 shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-200/70"
+          >
+            <X className="h-3 w-3" />
+            <span>{tr(lang, 'Отвязать', 'Deconectează')}</span>
+          </button>
+        </div>
+      )}
 
       <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
         {/* Left Column: Primary Hourly Flow + Conditions + Collapsed Rare Special Modes */}

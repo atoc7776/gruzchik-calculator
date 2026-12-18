@@ -89,6 +89,14 @@ export interface CalculatorState {
   address: string;
   source: string;
   orderComment: string;
+  sourcePreOrderId?: string;
+}
+
+export interface ShiftTimerState {
+  startedAt: number | null;
+  accumulatedSeconds: number;
+  isPaused: boolean;
+  sourcePreOrderId?: string;
 }
 
 export interface CalculationResult {

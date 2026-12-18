@@ -30,6 +30,7 @@ import {
   CalculatorState,
   IncomeEntry,
   Preorder,
+  ShiftTimerState,
   TariffSettings,
 } from './types/calculator';
 import {
@@ -78,20 +79,25 @@ import {
 } from './data/chisinauStreets';
 import { getCurrency, tr } from './utils/i18n';
 import {
+  EMPTY_SHIFT_TIMER_STATE,
+  loadCalculatorDraft,
   loadCustomAddresses,
   loadIncomeEntries,
   loadLanguage,
   loadPreorders,
+  loadShiftTimerState,
   loadSourceTags,
   loadSuppressedAddresses,
   loadTariffs,
   sanitizeCustomAddressesList,
   sanitizeSourceTagsList,
   sanitizeSuppressedAddressesList,
+  saveCalculatorDraft,
   saveCustomAddresses,
   saveIncomeEntries,
   saveLanguage,
   savePreorders,
+  saveShiftTimerState,
   saveSourceTags,
   saveSuppressedAddresses,
   saveTariffs,
@@ -103,6 +109,8 @@ interface ToastState {
   message: string;
   undoEntryId?: string;
   undoPreorder?: Preorder;
+  undoDraft?: CalculatorState;
+  undoTimer?: ShiftTimerState;
 }
 
 export default function App() {
@@ -116,15 +124,33 @@ export default function App() {
   const [customAddresses, setCustomAddresses] = useState<string[]>(() =>
     loadCustomAddresses()
   );
-  const [calcState, setCalcState] = useState<CalculatorState>(() =>
-    createInitialCalculatorState(loadTariffs())
+  const [timerState, setTimerState] = useState<ShiftTimerState>(() =>
+    loadShiftTimerState()
   );
-  const [linkedPreorder, setLinkedPreorder] = useState<Preorder | null>(null);
+  const [calcState, setCalcState] = useState<CalculatorState>(() => {
+    const initialTimer = loadShiftTimerState();
+    const timerActive =
+      initialTimer.startedAt !== null ||
+      initialTimer.isPaused ||
+      initialTimer.accumulatedSeconds > 0;
+    const draft = loadCalculatorDraft(loadTariffs(), timerActive);
+    if (!draft.sourcePreOrderId && initialTimer.sourcePreOrderId) {
+      return { ...draft, sourcePreOrderId: initialTimer.sourcePreOrderId };
+    }
+    return draft;
+  });
   const [incomeEntries, setIncomeEntries] = useState<IncomeEntry[]>(() =>
     loadIncomeEntries()
   );
   const [preorders, setPreorders] = useState<Preorder[]>(() =>
     sortPreorders(loadPreorders())
+  );
+  const linkedPreorder = useMemo(
+    () =>
+      calcState.sourcePreOrderId
+        ? preorders.find((p) => p.id === calcState.sourcePreOrderId) ?? null
+        : null,
+    [preorders, calcState.sourcePreOrderId]
   );
 
   const [newEntriesSinceBackup, setNewEntriesSinceBackup] = useState<number>(() =>
@@ -171,8 +197,14 @@ export default function App() {
   const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
-    (message: string, undoEntryId?: string, undoPreorder?: Preorder) => {
-      setToast({ message, undoEntryId, undoPreorder });
+    (
+      message: string,
+      undoEntryId?: string,
+      undoPreorder?: Preorder,
+      undoDraft?: CalculatorState,
+      undoTimer?: ShiftTimerState
+    ) => {
+      setToast({ message, undoEntryId, undoPreorder, undoDraft, undoTimer });
     },
     []
   );
@@ -209,6 +241,14 @@ export default function App() {
   useEffect(() => {
     savePreorders(preorders);
   }, [preorders]);
+
+  useEffect(() => {
+    saveCalculatorDraft(calcState);
+  }, [calcState]);
+
+  useEffect(() => {
+    saveShiftTimerState(timerState);
+  }, [timerState]);
 
   useEffect(() => {
     requestPersistentStorage();
@@ -526,12 +566,73 @@ export default function App() {
     return preorders.filter((p) => p.orderDate >= today).length;
   }, [preorders]);
 
+  const handleStartTimer = useCallback(() => {
+    const ts = Date.now();
+    setTimerState((prev) => ({
+      startedAt: ts,
+      accumulatedSeconds: 0,
+      isPaused: false,
+      sourcePreOrderId: calcState.sourcePreOrderId ?? prev.sourcePreOrderId,
+    }));
+    setCalcState((prev) =>
+      prev.hourlyEnabled ? prev : { ...prev, hourlyEnabled: true }
+    );
+  }, [calcState.sourcePreOrderId]);
+
+  const handlePauseTimer = useCallback(() => {
+    const nowTs = Date.now();
+    setTimerState((prev) => {
+      if (prev.startedAt === null || prev.isPaused) return prev;
+      const delta = Math.max(0, Math.floor((nowTs - prev.startedAt) / 1000));
+      return {
+        startedAt: null,
+        accumulatedSeconds: prev.accumulatedSeconds + delta,
+        isPaused: true,
+        sourcePreOrderId: prev.sourcePreOrderId,
+      };
+    });
+  }, []);
+
+  const handleResumeTimer = useCallback(() => {
+    const ts = Date.now();
+    setTimerState((prev) => {
+      if (!prev.isPaused && prev.startedAt !== null) return prev;
+      return {
+        startedAt: ts,
+        accumulatedSeconds: prev.accumulatedSeconds,
+        isPaused: false,
+        sourcePreOrderId: prev.sourcePreOrderId,
+      };
+    });
+  }, []);
+
+  const handleResetTimer = useCallback(() => {
+    setTimerState(EMPTY_SHIFT_TIMER_STATE);
+  }, []);
+
+  const handleApplyTimerElapsed = useCallback((hours: number, minutes: number) => {
+    setTimerState(EMPTY_SHIFT_TIMER_STATE);
+    setCalcState((prev) => ({
+      ...prev,
+      hourlyEnabled: true,
+      hours,
+      minutes,
+    }));
+  }, []);
+
+  const handleUnlinkPreorder = useCallback(() => {
+    setCalcState((prev) => ({ ...prev, sourcePreOrderId: undefined }));
+    setTimerState((prev) =>
+      prev.sourcePreOrderId ? { ...prev, sourcePreOrderId: undefined } : prev
+    );
+  }, []);
+
   const handleResetCalculator = () => {
-    setLinkedPreorder(null);
     setCalcState((prev) => ({
       ...createInitialCalculatorState(tariffs),
       selectedDate: prev.selectedDate,
     }));
+    setTimerState(EMPTY_SHIFT_TIMER_STATE);
   };
 
   const handleSaveSettings = (
@@ -590,9 +691,12 @@ export default function App() {
     saveCooldownRef.current = now;
     setIsSavingIncome(true);
 
-    unSuppressAddressIfUsed(calcState.address);
+    const draftSnapshot = calcState;
+    const timerSnapshot = timerState;
 
-    const draft = buildIncomeEntryFromCalculator(calcState, calc, language);
+    unSuppressAddressIfUsed(draftSnapshot.address);
+
+    const draft = buildIncomeEntryFromCalculator(draftSnapshot, calc, language);
     const newEntry: IncomeEntry = {
       ...draft,
       id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
@@ -603,14 +707,20 @@ export default function App() {
     setNewEntriesSinceBackup(incrementNewEntriesSinceBackup(1));
 
     // Complete & remove linked preorder if order came from "Предзаказы"
-    let completedPreorder: Preorder | undefined;
-    if (linkedPreorder && preorders.some((p) => p.id === linkedPreorder.id)) {
-      completedPreorder = linkedPreorder;
+    const linkedId =
+      draftSnapshot.sourcePreOrderId || timerSnapshot.sourcePreOrderId;
+    const completedPreorder = linkedId
+      ? preorders.find((p) => p.id === linkedId)
+      : undefined;
+    if (completedPreorder) {
       setPreorders((prev) =>
-        prev.filter((p) => p.id !== completedPreorder!.id)
+        prev.filter((p) => p.id !== completedPreorder.id)
       );
-      setLinkedPreorder(null);
     }
+
+    // Clear active draft and timer binding for the next order
+    setCalcState(createInitialCalculatorState(tariffs));
+    setTimerState(EMPTY_SHIFT_TIMER_STATE);
 
     if (user) {
       setSyncStatus('syncing');
@@ -636,18 +746,25 @@ export default function App() {
       tr(
         language,
         `Сохранено +${formatMoney(calc.myShareTotal)} ${currency} (${formatDateRU(
-          calcState.selectedDate
+          draftSnapshot.selectedDate
         )})`,
         `Salvat +${formatMoney(calc.myShareTotal)} ${currency} (${formatDateRU(
-          calcState.selectedDate
+          draftSnapshot.selectedDate
         )})`
       ),
       newEntry.id,
-      completedPreorder
+      completedPreorder,
+      draftSnapshot,
+      timerSnapshot
     );
   };
 
-  const handleUndoSavedEntry = (entryId: string, undoPreorder?: Preorder) => {
+  const handleUndoSavedEntry = (
+    entryId: string,
+    undoPreorder?: Preorder,
+    undoDraft?: CalculatorState,
+    undoTimer?: ShiftTimerState
+  ) => {
     handleDeleteEntry(entryId);
     if (undoPreorder) {
       setPreorders((prev) =>
@@ -655,13 +772,24 @@ export default function App() {
           ? prev
           : sortPreorders([...prev, undoPreorder])
       );
-      setLinkedPreorder(undoPreorder);
       if (user) {
         setSyncStatus('syncing');
         pushPreorderCreate(user.uid, undoPreorder)
           .then(() => setSyncStatus('synced'))
           .catch(() => setSyncStatus('error'));
       }
+    }
+    if (undoDraft) {
+      setCalcState(undoDraft);
+    }
+    if (
+      undoTimer &&
+      (undoTimer.startedAt !== null ||
+        undoTimer.isPaused ||
+        undoTimer.accumulatedSeconds > 0 ||
+        Boolean(undoTimer.sourcePreOrderId))
+    ) {
+      setTimerState(undoTimer);
     }
     setJustSavedIncome(false);
     showToast(tr(language, 'Запись отменена', 'Înregistrare anulată'));
@@ -758,9 +886,16 @@ export default function App() {
   };
 
   const handleDeletePreorder = (id: string) => {
-    if (linkedPreorder?.id === id) {
-      setLinkedPreorder(null);
-    }
+    setCalcState((prev) =>
+      prev.sourcePreOrderId === id
+        ? { ...prev, sourcePreOrderId: undefined }
+        : prev
+    );
+    setTimerState((prev) =>
+      prev.sourcePreOrderId === id
+        ? { ...prev, sourcePreOrderId: undefined }
+        : prev
+    );
     setPreorders((prev) => prev.filter((item) => item.id !== id));
     if (user) {
       setSyncStatus('syncing');
@@ -775,14 +910,19 @@ export default function App() {
     const commentParts = [preorder.orderTime, preorder.comment || ''].filter(
       (s) => s.trim().length > 0
     );
-    setLinkedPreorder(preorder);
     setCalcState((prev) => ({
       ...prev,
       selectedDate: preorder.orderDate,
       address: preorder.address.trim(),
       source: (preorder.source ?? '').trim(),
       orderComment: commentParts.join(' · '),
+      sourcePreOrderId: preorder.id,
     }));
+    setTimerState((prev) =>
+      prev.startedAt !== null || prev.isPaused || prev.accumulatedSeconds > 0
+        ? { ...prev, sourcePreOrderId: preorder.id }
+        : prev
+    );
     setActiveTab('calculator');
     showToast(
       tr(
@@ -1177,11 +1317,19 @@ export default function App() {
               state={calcState}
               calc={calc}
               tariffs={tariffs}
+              timerState={timerState}
+              linkedPreorder={linkedPreorder}
               addressSuggestions={addressSuggestions}
               onDeleteAddressSuggestion={handleDeleteAddressSuggestion}
               onCommitAddress={handleCommitCustomAddress}
               sourceTags={sourceTags}
               onChange={setCalcState}
+              onStartTimer={handleStartTimer}
+              onPauseTimer={handlePauseTimer}
+              onResumeTimer={handleResumeTimer}
+              onResetTimer={handleResetTimer}
+              onApplyTimerElapsed={handleApplyTimerElapsed}
+              onUnlinkPreorder={handleUnlinkPreorder}
               onReset={handleResetCalculator}
               onOpenEstimate={handleOpenEstimate}
               onSaveToIncome={handleSaveToIncome}
@@ -1322,7 +1470,12 @@ export default function App() {
               <button
                 type="button"
                 onClick={() =>
-                  handleUndoSavedEntry(toast.undoEntryId!, toast.undoPreorder)
+                  handleUndoSavedEntry(
+                    toast.undoEntryId!,
+                    toast.undoPreorder,
+                    toast.undoDraft,
+                    toast.undoTimer
+                  )
                 }
                 className="shrink-0 rounded-lg bg-[#FACC15] px-2.5 py-1 text-xs font-extrabold text-slate-950 hover:bg-yellow-300"
               >

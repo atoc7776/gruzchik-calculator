@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Play, RotateCcw, Square, Timer } from 'lucide-react';
-import { AppLanguage } from '../types/calculator';
+import { Pause, Play, RotateCcw, Square, Timer } from 'lucide-react';
+import { AppLanguage, ShiftTimerState } from '../types/calculator';
 import { formatElapsedSpoken } from '../utils/calculations';
 import { tr } from '../utils/i18n';
-import { loadShiftTimerStart, saveShiftTimerStart } from '../utils/storage';
 
 interface ShiftTimerWidgetProps {
   lang: AppLanguage;
+  timerState: ShiftTimerState;
   onStartOrder: () => void;
+  onPauseOrder: () => void;
+  onResumeOrder: () => void;
+  onResetTimer: () => void;
   onApplyElapsed: (hours: number, minutes: number) => void;
 }
 
@@ -26,16 +29,21 @@ function formatClockTime(timestamp: number): string {
 
 export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
   lang,
+  timerState,
   onStartOrder,
+  onPauseOrder,
+  onResumeOrder,
+  onResetTimer,
   onApplyElapsed,
 }) => {
-  const [startedAt, setStartedAt] = useState<number | null>(() =>
-    loadShiftTimerStart()
-  );
+  const { startedAt, accumulatedSeconds, isPaused } = timerState;
+  const isRunning = startedAt !== null && !isPaused;
+  const isActive = isRunning || isPaused || accumulatedSeconds > 0;
+
   const [now, setNow] = useState<number>(() => Date.now());
 
   useEffect(() => {
-    if (startedAt === null) return;
+    if (!isRunning) return;
 
     setNow(Date.now());
     const tick = () => setNow(Date.now());
@@ -55,26 +63,17 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', tick);
     };
-  }, [startedAt]);
-
-  const handleStart = () => {
-    const ts = Date.now();
-    saveShiftTimerStart(ts);
-    setStartedAt(ts);
-    setNow(ts);
-    onStartOrder();
-  };
-
-  const handleReset = () => {
-    saveShiftTimerStart(null);
-    setStartedAt(null);
-  };
+  }, [isRunning, startedAt]);
 
   const handleStopAndApply = () => {
-    if (startedAt === null) return;
+    if (!isActive) return;
+    const currentSegmentSeconds =
+      isRunning && startedAt !== null
+        ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000))
+        : 0;
     const elapsedSeconds = Math.max(
       0,
-      Math.floor((Date.now() - startedAt) / 1000)
+      accumulatedSeconds + currentSegmentSeconds
     );
     const totalMinutes =
       elapsedSeconds > 0 && elapsedSeconds < 60
@@ -83,12 +82,10 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
     const hours = Math.min(24, Math.floor(totalMinutes / 60));
     const minutes = totalMinutes >= 24 * 60 ? 0 : totalMinutes % 60;
 
-    saveShiftTimerStart(null);
-    setStartedAt(null);
     onApplyElapsed(hours, minutes);
   };
 
-  if (startedAt === null) {
+  if (!isActive) {
     return (
       <div className="rounded-2xl border border-slate-800 bg-[#0F172A] p-3.5 sm:p-4 text-white shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -112,7 +109,7 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
 
           <button
             type="button"
-            onClick={handleStart}
+            onClick={onStartOrder}
             className="inline-flex min-h-[52px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-5 py-3 text-sm font-extrabold text-slate-950 transition-transform duration-100 active:scale-[0.98] hover:bg-yellow-300 whitespace-nowrap shrink-0"
           >
             <Play className="h-4 w-4 fill-current" />
@@ -123,26 +120,62 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
     );
   }
 
-  const elapsedSeconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const runningSegmentSeconds =
+    isRunning && startedAt !== null
+      ? Math.max(0, Math.floor((now - startedAt) / 1000))
+      : 0;
+  const elapsedSeconds = Math.max(0, accumulatedSeconds + runningSegmentSeconds);
   const spokenElapsed = formatElapsedSpoken(elapsedSeconds, lang);
 
   return (
-    <div className="rounded-2xl border-2 border-[#FACC15] bg-[#0F172A] p-4 text-white shadow-sm space-y-3">
+    <div
+      className={`rounded-2xl border-2 ${
+        isPaused ? 'border-amber-400/70' : 'border-[#FACC15]'
+      } bg-[#0F172A] p-4 text-white shadow-sm space-y-3`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-xs font-semibold text-[#FACC15]">
-            {tr(
-              lang,
-              `Почасовой таймер · Старт в ${formatClockTime(startedAt)}`,
-              `Cronometru pe oră · Pornit la ${formatClockTime(startedAt)}`
-            )}
+            {isPaused
+              ? tr(
+                  lang,
+                  'Почасовой таймер · На паузе',
+                  'Cronometru pe oră · În pauză'
+                )
+              : startedAt !== null
+                ? tr(
+                    lang,
+                    `Почасовой таймер · Старт в ${formatClockTime(startedAt)}`,
+                    `Cronometru pe oră · Pornit la ${formatClockTime(startedAt)}`
+                  )
+                : tr(lang, 'Почасовой таймер', 'Cronometru pe oră')}
           </div>
           <div className="mt-0.5 font-mono text-3xl font-extrabold text-white tabular-nums">
             {formatHMS(elapsedSeconds)}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isPaused ? (
+            <button
+              type="button"
+              onClick={onResumeOrder}
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-emerald-200 transition-transform duration-100 active:scale-[0.98] hover:bg-emerald-500/30 whitespace-nowrap"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>{tr(lang, 'Продолжить', 'Continuă')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onPauseOrder}
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-white transition-transform duration-100 active:scale-[0.98] hover:bg-white/20 whitespace-nowrap"
+            >
+              <Pause className="h-3.5 w-3.5" />
+              <span>{tr(lang, 'Пауза', 'Pauză')}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleStopAndApply}
@@ -151,9 +184,10 @@ export const ShiftTimerWidget: React.FC<ShiftTimerWidgetProps> = ({
             <Square className="h-3.5 w-3.5 fill-current" />
             <span>{tr(lang, 'Стоп и в расчёт', 'Stop / Finalizează')}</span>
           </button>
+
           <button
             type="button"
-            onClick={handleReset}
+            onClick={onResetTimer}
             aria-label={tr(
               lang,
               'Сбросить таймер заказа',

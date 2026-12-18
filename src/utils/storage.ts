@@ -1,10 +1,16 @@
 import {
   AppLanguage,
+  CalculatorState,
   IncomeEntry,
   Preorder,
+  ShiftTimerState,
   TariffSettings,
 } from '../types/calculator';
-import { DEFAULT_TARIFFS } from './calculations';
+import {
+  createInitialCalculatorState,
+  DEFAULT_TARIFFS,
+  getTodayLocalISO,
+} from './calculations';
 
 const TARIFFS_STORAGE_KEY = 'gruzchik_tariffs_v1';
 const INCOME_STORAGE_KEY = 'gruzchik_income_entries_v1';
@@ -91,26 +97,196 @@ export function savePreorders(preorders: Preorder[]): void {
 }
 
 const SHIFT_TIMER_STORAGE_KEY = 'gruzchik_shift_timer_v1';
+const ACTIVE_CALC_DRAFT_STORAGE_KEY = 'gruzchik_active_calc_draft_v1';
 
-export function loadShiftTimerStart(): number | null {
+export const EMPTY_SHIFT_TIMER_STATE: ShiftTimerState = {
+  startedAt: null,
+  accumulatedSeconds: 0,
+  isPaused: false,
+};
+
+export function loadShiftTimerState(): ShiftTimerState {
   try {
     const raw = localStorage.getItem(SHIFT_TIMER_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed <= 0) return null;
-    return parsed;
+    if (!raw) return EMPTY_SHIFT_TIMER_STATE;
+    const trimmed = raw.trim();
+    if (!trimmed) return EMPTY_SHIFT_TIMER_STATE;
+
+    // Legacy numeric timestamp format
+    if (/^\d+$/.test(trimmed)) {
+      const num = Number(trimmed);
+      if (Number.isFinite(num) && num > 0) {
+        return {
+          startedAt: num,
+          accumulatedSeconds: 0,
+          isPaused: false,
+        };
+      }
+      return EMPTY_SHIFT_TIMER_STATE;
+    }
+
+    const parsed = JSON.parse(trimmed) as Partial<ShiftTimerState> | number;
+    if (typeof parsed === 'number') {
+      return Number.isFinite(parsed) && parsed > 0
+        ? { startedAt: parsed, accumulatedSeconds: 0, isPaused: false }
+        : EMPTY_SHIFT_TIMER_STATE;
+    }
+    if (!parsed || typeof parsed !== 'object') return EMPTY_SHIFT_TIMER_STATE;
+
+    const startedAt =
+      typeof parsed.startedAt === 'number' &&
+      Number.isFinite(parsed.startedAt) &&
+      parsed.startedAt > 0
+        ? parsed.startedAt
+        : null;
+    const accumulatedSeconds =
+      typeof parsed.accumulatedSeconds === 'number' &&
+      Number.isFinite(parsed.accumulatedSeconds) &&
+      parsed.accumulatedSeconds >= 0
+        ? Math.floor(parsed.accumulatedSeconds)
+        : 0;
+    const isPaused = Boolean(parsed.isPaused) && startedAt === null && accumulatedSeconds > 0;
+    const sourcePreOrderId =
+      typeof parsed.sourcePreOrderId === 'string' && parsed.sourcePreOrderId.trim()
+        ? parsed.sourcePreOrderId.trim()
+        : undefined;
+
+    if (startedAt === null && accumulatedSeconds === 0 && !isPaused && !sourcePreOrderId) {
+      return EMPTY_SHIFT_TIMER_STATE;
+    }
+
+    return {
+      startedAt,
+      accumulatedSeconds,
+      isPaused,
+      ...(sourcePreOrderId ? { sourcePreOrderId } : {}),
+    };
   } catch {
-    return null;
+    return EMPTY_SHIFT_TIMER_STATE;
   }
 }
 
-export function saveShiftTimerStart(startedAt: number | null): void {
+export function saveShiftTimerState(timer: ShiftTimerState): void {
   try {
-    if (startedAt === null) {
+    const hasData =
+      timer.startedAt !== null ||
+      timer.accumulatedSeconds > 0 ||
+      timer.isPaused ||
+      Boolean(timer.sourcePreOrderId);
+    if (!hasData) {
       localStorage.removeItem(SHIFT_TIMER_STORAGE_KEY);
-    } else {
-      localStorage.setItem(SHIFT_TIMER_STORAGE_KEY, String(startedAt));
+      return;
     }
+    localStorage.setItem(SHIFT_TIMER_STORAGE_KEY, JSON.stringify(timer));
+  } catch {
+    // Ignore storage quota errors silently
+  }
+}
+
+function isIdleDefaultDraft(
+  draft: CalculatorState,
+  defaults: CalculatorState
+): boolean {
+  return (
+    !draft.sourcePreOrderId &&
+    !draft.address.trim() &&
+    !draft.source.trim() &&
+    !draft.orderComment.trim() &&
+    draft.hourlyEnabled === defaults.hourlyEnabled &&
+    draft.hourlyLoadersCount === defaults.hourlyLoadersCount &&
+    draft.hours === defaults.hours &&
+    draft.minutes === defaults.minutes &&
+    !draft.hourlyIndividualEnabled &&
+    !draft.walkUpEnabled &&
+    !draft.hourlyHeavyEnabled &&
+    draft.hourlyTips === 0 &&
+    !draft.materialsEnabled &&
+    !draft.roofingEnabled &&
+    !draft.heavyEnabled &&
+    !draft.doubleRateEnabled &&
+    !draft.suburbEnabled
+  );
+}
+
+export function loadCalculatorDraft(
+  tariffs: TariffSettings,
+  timerActive = false
+): CalculatorState {
+  const defaults = createInitialCalculatorState(tariffs);
+  try {
+    const raw = localStorage.getItem(ACTIVE_CALC_DRAFT_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<CalculatorState>;
+    if (!parsed || typeof parsed !== 'object') return defaults;
+
+    const merged: CalculatorState = {
+      ...defaults,
+      ...parsed,
+      selectedDate:
+        typeof parsed.selectedDate === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(parsed.selectedDate)
+          ? parsed.selectedDate
+          : defaults.selectedDate,
+      hourlyMemberDurations: Array.isArray(parsed.hourlyMemberDurations) &&
+        parsed.hourlyMemberDurations.length > 0
+        ? parsed.hourlyMemberDurations.map((d) => ({
+            hours: typeof d?.hours === 'number' && Number.isFinite(d.hours) ? d.hours : 1,
+            minutes: typeof d?.minutes === 'number' && Number.isFinite(d.minutes) ? d.minutes : 0,
+          }))
+        : defaults.hourlyMemberDurations,
+      bags30: parsed.bags30 && typeof parsed.bags30 === 'object'
+        ? {
+            price: typeof parsed.bags30.price === 'number' ? parsed.bags30.price : 0,
+            qty: typeof parsed.bags30.qty === 'number' ? parsed.bags30.qty : 0,
+          }
+        : defaults.bags30,
+      bags40: parsed.bags40 && typeof parsed.bags40 === 'object'
+        ? {
+            price: typeof parsed.bags40.price === 'number' ? parsed.bags40.price : 0,
+            qty: typeof parsed.bags40.qty === 'number' ? parsed.bags40.qty : 0,
+          }
+        : defaults.bags40,
+      drywall: parsed.drywall && typeof parsed.drywall === 'object'
+        ? {
+            price: typeof parsed.drywall.price === 'number' ? parsed.drywall.price : 0,
+            qty: typeof parsed.drywall.qty === 'number' ? parsed.drywall.qty : 0,
+          }
+        : defaults.drywall,
+      heavyItems: Array.isArray(parsed.heavyItems)
+        ? parsed.heavyItems.filter(
+            (item) => item && typeof item.id === 'string'
+          )
+        : defaults.heavyItems,
+      address: typeof parsed.address === 'string' ? parsed.address : '',
+      source: typeof parsed.source === 'string' ? parsed.source : '',
+      orderComment: typeof parsed.orderComment === 'string' ? parsed.orderComment : '',
+      sourcePreOrderId:
+        typeof parsed.sourcePreOrderId === 'string' && parsed.sourcePreOrderId.trim()
+          ? parsed.sourcePreOrderId.trim()
+          : undefined,
+    };
+
+    if (!timerActive && isIdleDefaultDraft(merged, defaults)) {
+      merged.selectedDate = getTodayLocalISO();
+    }
+
+    return merged;
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveCalculatorDraft(state: CalculatorState): void {
+  try {
+    localStorage.setItem(ACTIVE_CALC_DRAFT_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors silently
+  }
+}
+
+export function clearCalculatorDraft(): void {
+  try {
+    localStorage.removeItem(ACTIVE_CALC_DRAFT_STORAGE_KEY);
   } catch {
     // Ignore storage quota errors silently
   }
