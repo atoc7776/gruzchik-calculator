@@ -581,39 +581,65 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
 
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-3.5 pb-24 lg:pb-12 space-y-4">
-      {/* 1. Блок заказов за сегодняшний (или выбранный) день */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3.5">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <CalendarIcon className="h-4 w-4 text-slate-500 shrink-0" />
-            <h3 className="text-base font-bold text-slate-900 truncate">
-              {selectedDate === todayISO
-                ? tr(
-                    lang,
-                    `Заказы за сегодня · ${formatDateRU(selectedDate)}`,
-                    `Comenzile de azi · ${formatDateRU(selectedDate)}`
-                  )
-                : tr(
-                    lang,
-                    `Заказы за ${formatDateRU(selectedDate)}`,
-                    `Comenzile din ${formatDateRU(selectedDate)}`
-                  )}
-            </h3>
-            {selectedDate !== todayISO && (
-              <button
-                type="button"
-                onClick={handleGoToday}
-                className="min-h-[28px] rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
-              >
-                {tr(lang, 'К сегодня', 'La azi')}
-              </button>
-            )}
+      {/* 1. Слой 1 — Заказы за сегодня (главный оперативный якорь) */}
+      <section className="overflow-hidden rounded-2xl border border-emerald-200/90 border-l-4 border-l-emerald-600 bg-white shadow-xs">
+        <div className="flex items-center justify-between gap-3 border-b border-emerald-100/90 bg-emerald-50/75 px-3.5 sm:px-4 py-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+              <CalendarIcon className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-extrabold text-slate-950 truncate">
+                  {selectedDate === todayISO
+                    ? tr(
+                        lang,
+                        `Заказы за сегодня · ${formatDateRU(selectedDate)}`,
+                        `Comenzile de azi · ${formatDateRU(selectedDate)}`
+                      )
+                    : tr(
+                        lang,
+                        `Заказы за ${formatDateRU(selectedDate)}`,
+                        `Comenzile din ${formatDateRU(selectedDate)}`
+                      )}
+                </h3>
+                {selectedDate !== todayISO && (
+                  <button
+                    type="button"
+                    onClick={handleGoToday}
+                    className="min-h-[26px] rounded-lg border border-emerald-300/80 bg-white px-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 whitespace-nowrap"
+                  >
+                    {tr(lang, 'К сегодня', 'La azi')}
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] font-medium text-emerald-800/80 truncate">
+                {selectedDate === todayISO
+                  ? tr(
+                      lang,
+                      'Оперативный итог текущей смены',
+                      'Total operativ al turei de azi'
+                    )
+                  : tr(
+                      lang,
+                      'Записи за выбранную дату',
+                      'Înregistrări pentru data selectată'
+                    )}
+              </p>
+            </div>
           </div>
-          <span className="font-mono text-base font-extrabold text-emerald-700 tabular-nums shrink-0">
-            {formatMoney(selectedDayInfo.total)} {cur}
-          </span>
+
+          <div className="text-right shrink-0">
+            <div className="font-mono text-lg sm:text-xl font-extrabold text-emerald-800 tabular-nums leading-tight">
+              {formatMoney(selectedDayInfo.total)} {cur}
+            </div>
+            <div className="text-[11px] font-semibold text-emerald-700/80 tabular-nums">
+              {selectedDayInfo.items.length} {tr(lang, 'заказ.', 'comenzi')}
+            </div>
+          </div>
         </div>
 
+        <div className="p-3.5 sm:p-4 space-y-3.5">
         {selectedDayInfo.items.length === 0 ? (
           <div className="py-4 text-center text-sm text-slate-500">
             {selectedDate === todayISO
@@ -874,14 +900,20 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </div>
           </form>
         )}
+        </div>
       </section>
 
-      {/* 2. Объединённая карточка сводки за месяц и год */}
+      {/* 2. Слой 2 — Спокойная карточка сводки за месяц и год */}
       <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-semibold text-slate-500">
-              {monthNames[viewMonth]} {viewYear}
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+              <TrendingUp className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              <span>{tr(lang, 'Сводка доходов', 'Rezumat venituri')}</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-slate-700">
+                {monthNames[viewMonth]} {viewYear}
+              </span>
             </div>
             <div className="mt-0.5 font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums leading-tight">
               {formatMoney(monthStats.total)} {cur}
@@ -889,7 +921,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-2.5 py-1.5">
               <div className="text-[11px] font-medium text-slate-500">
                 {tr(lang, 'Средний заказ', 'Medie comandă')}
               </div>
@@ -898,16 +930,16 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 px-2.5 py-1.5">
-              <div className="text-[11px] font-medium text-slate-600">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-2.5 py-1.5">
+              <div className="text-[11px] font-medium text-slate-500">
                 {tr(lang, 'В день (календ.)', 'Media pe zi')}
               </div>
-              <div className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
+              <div className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
                 {formatMoney(monthStats.avgPerCalendarDay)} {cur}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-2.5 py-1.5">
               <div className="text-[11px] font-medium text-slate-500">
                 {tr(lang, 'Заказов', 'Comenzi')}
               </div>
@@ -916,7 +948,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1.5">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-2.5 py-1.5">
               <div className="text-[11px] font-medium text-slate-500">
                 {tr(lang, 'Рабочих дн.', 'Zile lucr.')}
               </div>
@@ -930,17 +962,17 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
         </div>
 
-        {/* Тонкая строка итога за выбранный год */}
-        <div className="border-t border-slate-100 pt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        {/* Приглушённая строка итога за выбранный год */}
+        <div className="border-t border-slate-100 pt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <div className="flex items-baseline gap-2">
-            <span className="font-semibold text-slate-500">
+            <span className="font-medium text-slate-500">
               {tr(lang, `Итого за ${viewYear} год`, `Total anul ${viewYear}`)}
             </span>
-            <span className="font-mono text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
+            <span className="font-mono text-sm font-bold text-slate-700 tabular-nums">
               {formatMoney(yearStats.total)} {cur}
             </span>
           </div>
-          <div className="text-slate-600 font-medium tabular-nums">
+          <div className="text-slate-500 font-medium tabular-nums">
             {yearStats.calendarDays > 0
               ? tr(
                   lang,
@@ -952,56 +984,79 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
         </div>
       </section>
 
-      {/* 3. Переключатель статистики из 3 подвкладок */}
-      <div className="space-y-3">
+      {/* 3. Слой 3 — Единая зона статистики и переключателей */}
+      <section className="rounded-2xl border border-slate-300/75 bg-[#ECEFF4] p-3 sm:p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-700">
+              <BarChart3 className="h-3.5 w-3.5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900 leading-tight truncate">
+                {tr(lang, 'Статистика и динамика', 'Statistici și dinamică')}
+              </h3>
+              <p className="text-[11px] font-medium text-slate-500 truncate">
+                {tr(
+                  lang,
+                  'Календарь смен, тренды и источники заказов',
+                  'Calendar, tendințe și surse ale comenzilor'
+                )}
+              </p>
+            </div>
+          </div>
+        </div>
+
         <div
           role="tablist"
           aria-label={tr(lang, 'Разделы статистики', 'Secțiuni statistici')}
-          className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1"
+          className="grid grid-cols-3 gap-1 rounded-xl border border-slate-300/70 bg-white/80 p-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={statsSubtab === 'calendar'}
             onClick={() => setStatsSubtab('calendar')}
-            className={`min-h-[40px] rounded-xl px-2.5 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
               statsSubtab === 'calendar'
-                ? 'bg-slate-900 text-[#FACC15] shadow-xs'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-slate-900 text-[#FACC15] shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
             }`}
           >
-            {tr(lang, 'Календарь', 'Calendar')}
+            <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{tr(lang, 'Календарь', 'Calendar')}</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={statsSubtab === 'analytics'}
             onClick={() => setStatsSubtab('analytics')}
-            className={`min-h-[40px] rounded-xl px-2.5 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
               statsSubtab === 'analytics'
-                ? 'bg-slate-900 text-[#FACC15] shadow-xs'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-slate-900 text-[#FACC15] shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
             }`}
           >
-            {tr(lang, 'Аналитика', 'Analiză')}
+            <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+            <span>{tr(lang, 'Аналитика', 'Analiză')}</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={statsSubtab === 'sources'}
             onClick={() => setStatsSubtab('sources')}
-            className={`min-h-[40px] rounded-xl px-2.5 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
               statsSubtab === 'sources'
-                ? 'bg-slate-900 text-[#FACC15] shadow-xs'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-slate-900 text-[#FACC15] shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
             }`}
           >
-            {tr(lang, 'Источники', 'Surse')}
+            <Tag className="h-3.5 w-3.5 shrink-0" />
+            <span>{tr(lang, 'Источники', 'Surse')}</span>
           </button>
         </div>
 
         {statsSubtab === 'calendar' && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 space-y-3">
         {/* Header with Month Navigation + Mode Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -1223,12 +1278,12 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </div>
           </div>
         )}
-      </section>
+      </div>
         )}
 
         {statsSubtab === 'analytics' && (
-          <div className="space-y-4">
-      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3.5">
+          <div className="space-y-3">
+      <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-bold text-slate-900">
             {tr(
@@ -1400,10 +1455,10 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
       {/* 6. Блок «Доход по 12 месяцам» */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
+      <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4">
         <div className="flex items-center justify-between gap-2 pb-2.5">
           <div>
             <h3 className="text-base font-bold text-slate-900">
@@ -1531,12 +1586,12 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </BarChart>
           </ResponsiveContainer>
         </div>
-      </section>
+      </div>
           </div>
         )}
 
         {statsSubtab === 'sources' && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900">
@@ -1662,9 +1717,9 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </div>
           </div>
         )}
-      </section>
-        )}
       </div>
+        )}
+      </section>
 
       {/* 4. Компактный свёрнутый аккордеон: Синхронизация и резервная копия */}
       <section
