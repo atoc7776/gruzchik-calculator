@@ -4,25 +4,46 @@ import { tr } from '../utils/i18n';
 
 interface SplashScreenProps {
   lang: AppLanguage;
+  isReady?: boolean;
 }
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({ lang }) => {
+export const SplashScreen: React.FC<SplashScreenProps> = ({
+  lang,
+  isReady = true,
+}) => {
   const [phase, setPhase] = useState<'visible' | 'fading' | 'hidden'>('visible');
+  const [minTimeElapsed, setMinTimeElapsed] = useState(false);
+  const [safetyTimedOut, setSafetyTimedOut] = useState(false);
 
   useEffect(() => {
-    const fadeTimer = window.setTimeout(() => {
-      setPhase('fading');
-    }, 1050);
+    const minTimer = window.setTimeout(() => {
+      setMinTimeElapsed(true);
+    }, 850);
 
-    const hideTimer = window.setTimeout(() => {
-      setPhase('hidden');
-    }, 1380);
+    const safetyTimer = window.setTimeout(() => {
+      setSafetyTimedOut(true);
+    }, 6000);
 
     return () => {
-      window.clearTimeout(fadeTimer);
-      window.clearTimeout(hideTimer);
+      window.clearTimeout(minTimer);
+      window.clearTimeout(safetyTimer);
     };
   }, []);
+
+  useEffect(() => {
+    if (phase !== 'visible') return;
+    if ((minTimeElapsed && isReady) || safetyTimedOut) {
+      setPhase('fading');
+    }
+  }, [phase, minTimeElapsed, isReady, safetyTimedOut]);
+
+  useEffect(() => {
+    if (phase !== 'fading') return;
+    const hideTimer = window.setTimeout(() => {
+      setPhase('hidden');
+    }, 320);
+    return () => window.clearTimeout(hideTimer);
+  }, [phase]);
 
   if (phase === 'hidden') return null;
 
@@ -30,9 +51,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ lang }) => {
     <div
       role="status"
       aria-label={tr(lang, 'Загрузка приложения', 'Se încarcă aplicația')}
-      onClick={() => setPhase('hidden')}
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0F172A] px-6 select-none cursor-pointer transition-opacity duration-300 ${
-        phase === 'fading' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      onClick={() => {
+        if (isReady || safetyTimedOut) {
+          setPhase('fading');
+        }
+      }}
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0F172A] px-6 select-none transition-opacity duration-300 ease-out ${
+        phase === 'fading'
+          ? 'opacity-0 pointer-events-none'
+          : isReady || safetyTimedOut
+            ? 'opacity-100 cursor-pointer'
+            : 'opacity-100 cursor-wait'
       }`}
     >
       <div className="h-1.5 w-full fixed top-0 left-0 right-0 hazard-stripe" aria-hidden="true" />

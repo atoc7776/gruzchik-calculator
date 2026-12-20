@@ -188,6 +188,8 @@ export default function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [initialBootSettled, setInitialBootSettled] = useState(false);
+  const initialBootSettledRef = useRef(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -543,8 +545,16 @@ export default function App() {
   );
 
   useEffect(() => {
+    const markBootSettled = () => {
+      if (!initialBootSettledRef.current) {
+        initialBootSettledRef.current = true;
+        setInitialBootSettled(true);
+      }
+    };
+
     if (!auth || !isCloudSyncConfigured) {
       setAuthReady(true);
+      markBootSettled();
       return;
     }
 
@@ -583,11 +593,18 @@ export default function App() {
           setPendingConflict(null);
           setSyncStatus('idle');
           setSyncError(null);
+          markBootSettled();
           return;
         }
 
         setAuthError(null);
-        await runInitialCloudSync(firebaseUser);
+        try {
+          await runInitialCloudSync(firebaseUser);
+        } finally {
+          if (!cancelled) {
+            markBootSettled();
+          }
+        }
       });
     };
 
@@ -1376,7 +1393,7 @@ export default function App() {
   return (
     <ErrorBoundary lang={language}>
       <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
-        <SplashScreen lang={language} />
+        <SplashScreen lang={language} isReady={initialBootSettled} />
         <OfflineIndicator lang={language} />
 
         {/* Branded Graphite-Black & Yellow Industrial Header */}

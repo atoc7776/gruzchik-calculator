@@ -582,26 +582,25 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-3.5 pb-24 lg:pb-12 space-y-4">
       {/* 1. Слой 1 — Заказы за сегодня (главный оперативный якорь) */}
-      <section className="overflow-hidden rounded-2xl border border-emerald-200/90 border-l-4 border-l-emerald-600 bg-white shadow-xs">
-        <div className="flex items-center justify-between gap-3 border-b border-emerald-100/90 bg-emerald-50/75 px-3.5 sm:px-4 py-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+      <section className="rounded-2xl border border-emerald-200/90 border-l-4 border-l-emerald-600 bg-white shadow-xs">
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-x-3 gap-y-2 rounded-tr-[15px] border-b border-emerald-100/90 bg-emerald-50/75 px-3.5 sm:px-4 py-3">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+            <span className="mt-0.5 sm:mt-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
               <CalendarIcon className="h-4 w-4" />
             </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-extrabold text-slate-950 truncate">
-                  {selectedDate === todayISO
-                    ? tr(
-                        lang,
-                        `Заказы за сегодня · ${formatDateRU(selectedDate)}`,
-                        `Comenzile de azi · ${formatDateRU(selectedDate)}`
-                      )
-                    : tr(
-                        lang,
-                        `Заказы за ${formatDateRU(selectedDate)}`,
-                        `Comenzile din ${formatDateRU(selectedDate)}`
-                      )}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h3 className="text-base font-extrabold text-slate-950 leading-snug flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                  <span>
+                    {selectedDate === todayISO
+                      ? tr(lang, 'Заказы за сегодня', 'Comenzile de azi')
+                      : tr(lang, 'Заказы за', 'Comenzile din')}
+                  </span>
+                  <span className="whitespace-nowrap font-bold text-emerald-900 tabular-nums">
+                    {selectedDate === todayISO
+                      ? `· ${formatDateRU(selectedDate)}`
+                      : formatDateRU(selectedDate)}
+                  </span>
                 </h3>
                 {selectedDate !== todayISO && (
                   <button
@@ -613,7 +612,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                   </button>
                 )}
               </div>
-              <p className="text-[11px] font-medium text-emerald-800/80 truncate">
+              <p className="text-[11px] font-medium text-emerald-800/80 leading-snug">
                 {selectedDate === todayISO
                   ? tr(
                       lang,
@@ -629,11 +628,11 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </div>
           </div>
 
-          <div className="text-right shrink-0">
-            <div className="font-mono text-lg sm:text-xl font-extrabold text-emerald-800 tabular-nums leading-tight">
+          <div className="ml-auto text-right shrink-0">
+            <div className="font-mono text-lg sm:text-xl font-extrabold text-emerald-800 tabular-nums leading-tight whitespace-nowrap">
               {formatMoney(selectedDayInfo.total)} {cur}
             </div>
-            <div className="text-[11px] font-semibold text-emerald-700/80 tabular-nums">
+            <div className="text-[11px] font-semibold text-emerald-700/80 tabular-nums whitespace-nowrap">
               {selectedDayInfo.items.length} {tr(lang, 'заказ.', 'comenzi')}
             </div>
           </div>

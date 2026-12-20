@@ -6,6 +6,12 @@
 }
 
 @layer base {
+  html,
+  body,
+  #root {
+    background-color: #0f172a;
+  }
+
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
