@@ -18,6 +18,7 @@ import { NumericInput } from './NumericInput';
 import { SourceInputWithTags } from './SourceInputWithTags';
 import { StepperInput } from './StepperInput';
 import { ToggleSwitch } from './ToggleSwitch';
+import { YandexMapsButton } from './YandexMapsButton';
 
 interface EditIncomeEntryModalProps {
   lang: AppLanguage;
@@ -893,9 +894,12 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-600">
-                  {tr(lang, 'Адрес', 'Adresă')}
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 min-h-[26px]">
+                  <span className="text-xs font-semibold text-slate-600">
+                    {tr(lang, 'Адрес', 'Adresă')}
+                  </span>
+                  <YandexMapsButton address={editState.address} lang={lang} />
+                </div>
                 <AddressAutocompleteInput
                   lang={lang}
                   value={editState.address}
@@ -1164,9 +1168,12 @@ export const EditIncomeEntryModal: React.FC<EditIncomeEntryModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-600">
-                {tr(lang, 'Адрес', 'Adresă')}
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-1.5 min-h-[26px]">
+                <span className="text-xs font-semibold text-slate-600">
+                  {tr(lang, 'Адрес', 'Adresă')}
+                </span>
+                <YandexMapsButton address={manualAddress} lang={lang} />
+              </div>
               <AddressAutocompleteInput
                 lang={lang}
                 value={manualAddress}

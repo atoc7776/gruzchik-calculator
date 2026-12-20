@@ -19,6 +19,7 @@ import { tr } from '../utils/i18n';
 import { getSourceTagColor } from '../utils/sourceTagColors';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { SourceInputWithTags } from './SourceInputWithTags';
+import { YandexMapsButton } from './YandexMapsButton';
 
 interface PreordersViewProps {
   lang: AppLanguage;
@@ -305,10 +306,13 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
             </div>
 
             <div className="block space-y-1">
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
-                <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                {tr(lang, 'Адрес', 'Adresă')}
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-1.5 min-h-[26px]">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
+                  <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                  {tr(lang, 'Адрес', 'Adresă')}
+                </span>
+                <YandexMapsButton address={address} lang={lang} />
+              </div>
               <AddressAutocompleteInput
                 lang={lang}
                 value={address}
@@ -510,8 +514,14 @@ export const PreordersView: React.FC<PreordersViewProps> = ({
                           )}
                         </div>
                         {item.address.trim() && (
-                          <div className="text-sm font-bold text-slate-900 break-words">
-                            {item.address}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="text-sm font-bold text-slate-900 break-words">
+                              {item.address}
+                            </span>
+                            <YandexMapsButton
+                              address={item.address}
+                              lang={lang}
+                            />
                           </div>
                         )}
                         {item.source?.trim() &&

@@ -38,6 +38,7 @@ import { ShiftTimerWidget } from './ShiftTimerWidget';
 import { SourceInputWithTags } from './SourceInputWithTags';
 import { StepperInput } from './StepperInput';
 import { ToggleSwitch } from './ToggleSwitch';
+import { YandexMapsButton } from './YandexMapsButton';
 
 interface CalculatorViewProps {
   lang: AppLanguage;
@@ -1217,9 +1218,12 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-600">
-                  {tr(lang, 'Адрес', 'Adresă')}
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 min-h-[26px]">
+                  <span className="text-xs font-semibold text-slate-600">
+                    {tr(lang, 'Адрес', 'Adresă')}
+                  </span>
+                  <YandexMapsButton address={state.address} lang={lang} />
+                </div>
                 <AddressAutocompleteInput
                   lang={lang}
                   value={state.address}

@@ -48,6 +48,7 @@ import {
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { EditIncomeEntryModal } from './EditIncomeEntryModal';
 import { SourceInputWithTags } from './SourceInputWithTags';
+import { YandexMapsButton } from './YandexMapsButton';
 import {
   canShareBackupFile,
   downloadBackupFile,
@@ -680,9 +681,12 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                     {(addressText || sourceText) && (
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
                         {addressText && (
-                          <span className="inline-flex items-center gap-1 text-slate-700 font-medium break-words">
-                            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                            <span>{addressText}</span>
+                          <span className="inline-flex flex-wrap items-center gap-1.5 text-slate-700 font-medium break-words">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              <span>{addressText}</span>
+                            </span>
+                            <YandexMapsButton address={addressText} lang={lang} />
                           </span>
                         )}
                         {sourceText &&
@@ -840,20 +844,27 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <AddressAutocompleteInput
-                lang={lang}
-                value={manualAddress}
-                onChange={setManualAddress}
-                suggestions={addressSuggestions}
-                onDeleteSuggestion={onDeleteAddressSuggestion}
-                onCommitAddress={onCommitAddress}
-                placeholder={tr(
-                  lang,
-                  'Адрес (напр. Дачия 50)',
-                  'Adresă (ex. Dacia 50)'
+              <div className="space-y-1">
+                <AddressAutocompleteInput
+                  lang={lang}
+                  value={manualAddress}
+                  onChange={setManualAddress}
+                  suggestions={addressSuggestions}
+                  onDeleteSuggestion={onDeleteAddressSuggestion}
+                  onCommitAddress={onCommitAddress}
+                  placeholder={tr(
+                    lang,
+                    'Адрес (напр. Дачия 50)',
+                    'Adresă (ex. Dacia 50)'
+                  )}
+                  inputClassName="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                />
+                {manualAddress.trim() && (
+                  <div>
+                    <YandexMapsButton address={manualAddress} lang={lang} />
+                  </div>
                 )}
-                inputClassName="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-              />
+              </div>
               <SourceInputWithTags
                 lang={lang}
                 value={manualSource}

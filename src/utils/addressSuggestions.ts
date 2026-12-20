@@ -198,3 +198,29 @@ export function filterAddressSuggestions(
     ...tier4Phonetic,
   ].slice(0, limit);
 }
+
+/**
+ * Builds a free Yandex Maps search URL for an address.
+ * Appends Chișinău / Кишинёв if neither city nor Moldova is already mentioned.
+ */
+export function buildYandexMapsUrl(
+  rawAddress: string,
+  lang: AppLanguage
+): string | null {
+  const trimmed = rawAddress.trim();
+  if (!trimmed) return null;
+
+  const key = normalizeAddressKey(trimmed);
+  const hasLocationContext =
+    key.includes('кишинев') ||
+    key.includes('chisinau') ||
+    key.includes('молдова') ||
+    key.includes('moldova');
+
+  const query = hasLocationContext
+    ? trimmed
+    : `${trimmed}, ${lang === 'ro' ? 'Chișinău' : 'Кишинёв'}`;
+
+  return `https://yandex.ru/maps/?text=${encodeURIComponent(query)}`;
+}
+
