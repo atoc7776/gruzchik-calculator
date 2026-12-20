@@ -39,7 +39,20 @@
     />
   </head>
   <body class="bg-[#0F172A] text-slate-900 antialiased selection:bg-amber-200 selection:text-slate-900">
-    <div id="root"></div>
+    <div id="root">
+      <div
+        style="position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background-color:#0f172a;"
+        aria-hidden="true"
+      >
+        <img
+          src="/pwa-512x512.png"
+          alt=""
+          width="128"
+          height="128"
+          style="width:128px;height:128px;border-radius:28px;object-fit:cover;"
+        />
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
