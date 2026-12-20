@@ -187,6 +187,11 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
   const [sourceStatsPeriod, setSourceStatsPeriod] = useState<'month' | 'year'>(
     'month'
   );
+  const [selectedSourceFilter, setSelectedSourceFilter] =
+    useState<string>('all');
+  const [filterResetNotice, setFilterResetNotice] = useState<string | null>(
+    null
+  );
   const [isServiceAccordionOpen, setIsServiceAccordionOpen] = useState(false);
 
   // Manual entry form
@@ -506,6 +511,126 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
       sourceTags
     );
   }, [entries, sourceStatsPeriod, monthPrefix, yearPrefix, lang, sourceTags]);
+
+  const currentPeriodKey =
+    sourceStatsPeriod === 'month'
+      ? `m:${monthPrefix}`
+      : `y:${viewYear}`;
+  const currentPeriodLabel =
+    sourceStatsPeriod === 'month'
+      ? `${monthNames[viewMonth]} ${viewYear}`
+      : tr(lang, `${viewYear} год`, `Anul ${viewYear}`);
+
+  const prevPeriodKeyRef = useRef<string>(currentPeriodKey);
+  const selectedFilterLabelRef = useRef<string>('');
+
+  const activeSourceRow = useMemo(
+    () =>
+      selectedSourceFilter === 'all'
+        ? null
+        : sourceBreakdown.rows.find((r) => r.key === selectedSourceFilter) ??
+          null,
+    [sourceBreakdown.rows, selectedSourceFilter]
+  );
+
+  if (activeSourceRow) {
+    selectedFilterLabelRef.current = activeSourceRow.label;
+  }
+
+  React.useEffect(() => {
+    if (prevPeriodKeyRef.current === currentPeriodKey) return;
+    prevPeriodKeyRef.current = currentPeriodKey;
+
+    if (selectedSourceFilter === 'all') {
+      setFilterResetNotice(null);
+      return;
+    }
+
+    const existsInPeriod = sourceBreakdown.rows.some(
+      (r) => r.key === selectedSourceFilter
+    );
+    if (existsInPeriod) {
+      setFilterResetNotice(null);
+    } else {
+      const missingLabel =
+        selectedFilterLabelRef.current ||
+        (selectedSourceFilter === '__untagged__'
+          ? tr(lang, 'Без тега', 'Fără etichetă')
+          : selectedSourceFilter);
+      setSelectedSourceFilter('all');
+      setFilterResetNotice(
+        tr(
+          lang,
+          `За период «${currentPeriodLabel}» нет заказов с тегом «${missingLabel}» — показаны все заказы.`,
+          `Pentru perioada „${currentPeriodLabel}” nu există comenzi cu eticheta „${missingLabel}” — sunt afișate toate comenzile.`
+        )
+      );
+    }
+  }, [
+    currentPeriodKey,
+    currentPeriodLabel,
+    lang,
+    selectedSourceFilter,
+    sourceBreakdown.rows,
+  ]);
+
+  const periodFilterChips = useMemo(() => {
+    const untaggedRow =
+      sourceBreakdown.rows.find((r) => r.isUntagged) ?? null;
+    const taggedRows = sourceBreakdown.rows.filter((r) => !r.isUntagged);
+    return {
+      totalCount: sourceBreakdown.totalCount,
+      untaggedRow,
+      taggedRows,
+    };
+  }, [sourceBreakdown]);
+
+  const filteredPeriodEntries = useMemo(() => {
+    const prefix = sourceStatsPeriod === 'month' ? monthPrefix : yearPrefix;
+    const inPeriod = entries.filter(
+      (e) => e.date.startsWith(prefix) && e.amount > 0
+    );
+    const matching =
+      selectedSourceFilter === 'all'
+        ? inPeriod
+        : selectedSourceFilter === '__untagged__'
+          ? inPeriod.filter((e) => !(e.source?.trim() ?? ''))
+          : inPeriod.filter(
+              (e) =>
+                (e.source?.trim().toLowerCase() ?? '') === selectedSourceFilter
+            );
+
+    return [...matching].sort((a, b) => {
+      const dateCmp = b.date.localeCompare(a.date);
+      if (dateCmp !== 0) return dateCmp;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [entries, monthPrefix, yearPrefix, sourceStatsPeriod, selectedSourceFilter]);
+
+  const filteredPeriodSummary = useMemo(() => {
+    let totalAmount = 0;
+    for (const item of filteredPeriodEntries) {
+      totalAmount += item.amount;
+    }
+    return {
+      count: filteredPeriodEntries.length,
+      totalAmount,
+    };
+  }, [filteredPeriodEntries]);
+
+  const handleSelectSourceFilter = (key: string, label?: string) => {
+    setFilterResetNotice(null);
+    if (label) {
+      selectedFilterLabelRef.current = label;
+    }
+    setSelectedSourceFilter(key);
+  };
+
+  const handleToggleBreakdownRow = (key: string, label: string) => {
+    setFilterResetNotice(null);
+    selectedFilterLabelRef.current = label;
+    setSelectedSourceFilter((prev) => (prev === key ? 'all' : key));
+  };
 
   const restorePreviewStats = useMemo(() => {
     if (!pendingRestore) return null;
@@ -1601,6 +1726,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
         )}
 
         {statsSubtab === 'sources' && (
+          <div className="space-y-3">
           <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
@@ -1608,10 +1734,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               {tr(lang, 'По источникам / тегам', 'După surse / etichete')}
             </h3>
             <p className="text-xs text-slate-500">
-              {sourceStatsPeriod === 'month'
-                ? `${monthNames[viewMonth]} ${viewYear}`
-                : tr(lang, `${viewYear} год`, `Anul ${viewYear}`)}{' '}
-              · {sourceBreakdown.totalCount}{' '}
+              {currentPeriodLabel} · {sourceBreakdown.totalCount}{' '}
               {tr(lang, 'заказ.', 'comenzi')} ·{' '}
               <span className="font-mono font-semibold text-slate-700 tabular-nums">
                 {formatMoney(sourceBreakdown.totalAmount)} {cur}
@@ -1619,39 +1742,76 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label={tr(
-              lang,
-              'Период статистики по источникам',
-              'Perioadă statistici surse'
-            )}
-            className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => setSourceStatsPeriod('month')}
-              aria-pressed={sourceStatsPeriod === 'month'}
-              className={`min-h-[32px] rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
-                sourceStatsPeriod === 'month'
-                  ? 'bg-slate-900 text-[#FACC15] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  sourceStatsPeriod === 'month'
+                    ? handlePrevMonth()
+                    : setViewYear((y) => y - 1)
+                }
+                aria-label={
+                  sourceStatsPeriod === 'month'
+                    ? tr(lang, 'Предыдущий месяц', 'Luna precedentă')
+                    : tr(lang, 'Предыдущий год', 'Anul precedent')
+                }
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  sourceStatsPeriod === 'month'
+                    ? handleNextMonth()
+                    : setViewYear((y) => y + 1)
+                }
+                aria-label={
+                  sourceStatsPeriod === 'month'
+                    ? tr(lang, 'Следующий месяц', 'Luna următoare')
+                    : tr(lang, 'Следующий год', 'Anul următor')
+                }
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div
+              role="group"
+              aria-label={tr(
+                lang,
+                'Период статистики по источникам',
+                'Perioadă statistici surse'
+              )}
+              className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 shrink-0"
             >
-              {tr(lang, 'Месяц', 'Lună')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceStatsPeriod('year')}
-              aria-pressed={sourceStatsPeriod === 'year'}
-              className={`min-h-[32px] rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
-                sourceStatsPeriod === 'year'
-                  ? 'bg-slate-900 text-[#FACC15] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tr(lang, 'Год', 'An')}
-            </button>
+              <button
+                type="button"
+                onClick={() => setSourceStatsPeriod('month')}
+                aria-pressed={sourceStatsPeriod === 'month'}
+                className={`min-h-[32px] rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
+                  sourceStatsPeriod === 'month'
+                    ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tr(lang, 'Месяц', 'Lună')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceStatsPeriod('year')}
+                aria-pressed={sourceStatsPeriod === 'year'}
+                className={`min-h-[32px] rounded-[9px] px-2.5 text-xs font-bold transition-colors ${
+                  sourceStatsPeriod === 'year'
+                    ? 'bg-slate-900 text-[#FACC15] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tr(lang, 'Год', 'An')}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1669,11 +1829,19 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
               const color = row.isUntagged ? null : getSourceTagColor(row.label);
               const barColorClass = color ? color.dotClass : 'bg-slate-400';
               const widthPct = Math.max(2, Math.min(100, row.pctTenths / 10));
+              const isSelectedRow = selectedSourceFilter === row.key;
 
               return (
-                <div
+                <button
                   key={row.key}
-                  className="rounded-xl border border-slate-100 bg-slate-50/60 px-2.5 py-2 space-y-1.5"
+                  type="button"
+                  onClick={() => handleToggleBreakdownRow(row.key, row.label)}
+                  aria-pressed={isSelectedRow}
+                  className={`w-full text-left rounded-xl border px-2.5 py-2 space-y-1.5 transition-colors cursor-pointer ${
+                    isSelectedRow
+                      ? 'border-slate-900 bg-slate-100/90 ring-1 ring-slate-900/15'
+                      : 'border-slate-100 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-100/70'
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -1712,7 +1880,7 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
                       style={{ width: `${widthPct}%` }}
                     />
                   </div>
-                </div>
+                </button>
               );
             })}
 
@@ -1728,6 +1896,345 @@ export const IncomeDiaryView: React.FC<IncomeDiaryViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Список заказов за выбранный месяц / год с фильтром по тегам */}
+      <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-base font-bold text-slate-900">
+              {tr(
+                lang,
+                `Заказы за период · ${currentPeriodLabel}`,
+                `Comenzi în perioadă · ${currentPeriodLabel}`
+              )}
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              {tr(
+                lang,
+                'Нажмите на тег выше или выберите чипс для фильтрации',
+                'Apăsați pe etichetă sau alegeți un filtru mai jos'
+              )}
+            </p>
+          </div>
+        </div>
+
+        {/* Горизонтальная лента чипсов фильтрации */}
+        <div
+          role="group"
+          aria-label={tr(
+            lang,
+            'Фильтр заказов по тегу',
+            'Filtru comenzi după etichetă'
+          )}
+          className="flex items-center gap-1.5 overflow-x-auto pb-1"
+        >
+          <button
+            type="button"
+            onClick={() => handleSelectSourceFilter('all')}
+            aria-pressed={selectedSourceFilter === 'all'}
+            className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+              selectedSourceFilter === 'all'
+                ? 'border-slate-900 bg-slate-900 text-[#FACC15] shadow-xs'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <span>{tr(lang, 'Все', 'Toate')}</span>
+            <span
+              className={`font-mono text-[11px] tabular-nums ${
+                selectedSourceFilter === 'all'
+                  ? 'text-[#FACC15]/90'
+                  : 'text-slate-500'
+              }`}
+            >
+              {periodFilterChips.totalCount}
+            </span>
+          </button>
+
+          {periodFilterChips.untaggedRow && (() => {
+            const uRow = periodFilterChips.untaggedRow;
+            const isSelected = selectedSourceFilter === uRow.key;
+            return (
+              <button
+                key={uRow.key}
+                type="button"
+                onClick={() => handleSelectSourceFilter(uRow.key, uRow.label)}
+                aria-pressed={isSelected}
+                className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                  isSelected
+                    ? 'border-slate-900 bg-slate-800 text-white shadow-xs ring-2 ring-slate-900/15'
+                    : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                }`}
+              >
+                <span>{uRow.label}</span>
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    isSelected ? 'text-slate-200' : 'text-slate-500'
+                  }`}
+                >
+                  {uRow.count}
+                </span>
+              </button>
+            );
+          })()}
+
+          {periodFilterChips.taggedRows.map((row) => {
+            const color = getSourceTagColor(row.label);
+            const isSelected = selectedSourceFilter === row.key;
+            return (
+              <button
+                key={row.key}
+                type="button"
+                onClick={() => handleSelectSourceFilter(row.key, row.label)}
+                aria-pressed={isSelected}
+                className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                  isSelected ? color.chipActiveClass : color.chipClass
+                }`}
+              >
+                <Tag
+                  className={`h-3 w-3 shrink-0 ${
+                    isSelected ? 'text-white' : color.iconClass
+                  }`}
+                />
+                <span>{row.label}</span>
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    isSelected ? 'text-white/90' : 'opacity-75'
+                  }`}
+                >
+                  {row.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Подсказка при автоматическом сбросе фильтра после смены периода */}
+        {filterResetNotice && (
+          <div className="flex items-start justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950">
+            <span>{filterResetNotice}</span>
+            <button
+              type="button"
+              onClick={() => setFilterResetNotice(null)}
+              aria-label={tr(lang, 'Скрыть подсказку', 'Ascunde mesajul')}
+              className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Компактная строка итога по активному фильтру */}
+        {selectedSourceFilter !== 'all' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
+              <span className="font-semibold">
+                {tr(lang, 'Итого по фильтру:', 'Total filtru:')}
+              </span>
+              <span className="font-bold text-slate-900">
+                {activeSourceRow?.label ||
+                  selectedFilterLabelRef.current ||
+                  (selectedSourceFilter === '__untagged__'
+                    ? tr(lang, 'Без тега', 'Fără etichetă')
+                    : selectedSourceFilter)}
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="font-medium tabular-nums">
+                {filteredPeriodSummary.count} {tr(lang, 'заказ.', 'comenzi')}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5 ml-auto">
+              <span className="font-mono text-sm font-extrabold text-emerald-700 tabular-nums">
+                {formatMoney(filteredPeriodSummary.totalAmount)} {cur}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSelectSourceFilter('all')}
+                className="min-h-[26px] rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                {tr(lang, 'Сбросить', 'Resetează')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Список отфильтрованных заказов периода */}
+        {filteredPeriodEntries.length === 0 ? (
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 py-4 px-3 text-center space-y-2">
+            <p className="text-xs text-slate-500">
+              {selectedSourceFilter === 'all'
+                ? tr(
+                    lang,
+                    'Нет заказов за выбранный период.',
+                    'Nu există comenzi pentru perioada selectată.'
+                  )
+                : tr(
+                    lang,
+                    'Нет заказов с выбранным тегом за этот период.',
+                    'Nu există comenzi cu eticheta selectată în această perioadă.'
+                  )}
+            </p>
+            {selectedSourceFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => handleSelectSourceFilter('all')}
+                className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                {tr(lang, 'Показать все', 'Arată toate')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {filteredPeriodEntries.map((item) => {
+              const addressText = item.address?.trim() || '';
+              const sourceText = item.source?.trim() || '';
+              const orderCommentText = item.orderComment?.trim() || '';
+              const tipsShareValue =
+                item.tipsPerLoader ??
+                (item.tipsTotal && item.tipsTotal > 0
+                  ? Math.round(
+                      item.tipsTotal / Math.max(1, item.loadersCount ?? 1)
+                    )
+                  : 0);
+
+              return (
+                <div
+                  key={`period-${item.id}`}
+                  className="flex items-start justify-between gap-3 py-2.5"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="font-mono text-xs font-bold text-slate-500 tabular-nums whitespace-nowrap">
+                        {formatDateRU(item.date)}
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 break-words">
+                        {formatIncomeEntrySummary(item, lang)}
+                      </span>
+                    </div>
+
+                    {(addressText || sourceText) && (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                        {addressText && (
+                          <span className="inline-flex flex-wrap items-center gap-1.5 text-slate-700 font-medium break-words">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              <span>{addressText}</span>
+                            </span>
+                            <YandexMapsButton address={addressText} lang={lang} />
+                          </span>
+                        )}
+                        {sourceText &&
+                          (() => {
+                            const color = getSourceTagColor(sourceText);
+                            return (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${color.badgeClass}`}
+                              >
+                                <Tag
+                                  className={`h-3 w-3 shrink-0 ${color.iconClass}`}
+                                />
+                                <span>{sourceText}</span>
+                              </span>
+                            );
+                          })()}
+                      </div>
+                    )}
+
+                    {(item.doubleRateEnabled ||
+                      item.suburbEnabled ||
+                      item.roofAccessEnabled) && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {item.doubleRateEnabled && (
+                          <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            {tr(lang, 'Тариф ×2', 'Tarif ×2')}
+                          </span>
+                        )}
+                        {item.suburbEnabled && (
+                          <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                            {tr(lang, 'Пригород', 'Suburbie')}
+                          </span>
+                        )}
+                        {item.roofAccessEnabled && (
+                          <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                            {tr(lang, 'Крыша', 'Acoperiș')}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="text-xs text-slate-500">
+                      {item.orderTotal
+                        ? tr(
+                            lang,
+                            `Заказ целиком: ${formatMoney(item.orderTotal)} ${cur}`,
+                            `Total comandă: ${formatMoney(item.orderTotal)} ${cur}`
+                          )
+                        : tr(lang, 'Добавлено вручную', 'Adăugat manual')}
+                    </div>
+
+                    {tipsShareValue > 0 && (
+                      <div className="text-xs font-semibold text-emerald-700">
+                        {tr(lang, 'Чаевые', 'Bacșiș')}: +
+                        {formatMoney(tipsShareValue)} {cur}/{personUnit}
+                        {item.tipsTotal && item.tipsTotal > tipsShareValue
+                          ? tr(
+                              lang,
+                              ` (всего ${formatMoney(item.tipsTotal)} ${cur})`,
+                              ` (total ${formatMoney(item.tipsTotal)} ${cur})`
+                            )
+                          : ''}
+                      </div>
+                    )}
+
+                    {orderCommentText && (
+                      <div className="flex items-start gap-1.5 rounded-lg border border-slate-200/70 bg-slate-50/90 px-2 py-1 text-[11px] text-slate-600">
+                        <FileText className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                        <span className="line-clamp-2 break-words leading-snug">
+                          {orderCommentText}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="mr-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                      +{formatMoney(item.amount)} {cur}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingEntry(item)}
+                      aria-label={tr(
+                        lang,
+                        'Редактировать запись',
+                        'Editează înregistrarea'
+                      )}
+                      title={tr(lang, 'Редактировать', 'Editează')}
+                      className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteEntry(item.id)}
+                      aria-label={tr(
+                        lang,
+                        'Удалить запись',
+                        'Șterge înregistrarea'
+                      )}
+                      title={tr(lang, 'Удалить', 'Șterge')}
+                      className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+          </div>
         )}
       </section>
 
