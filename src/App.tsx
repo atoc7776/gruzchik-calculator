@@ -19,7 +19,6 @@ import { IncomeDiaryView } from './components/IncomeDiaryView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PreordersView } from './components/PreordersView';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { SplashScreen } from './components/SplashScreen';
 import { SyncConflictModal } from './components/SyncConflictModal';
 import { TariffSettingsModal } from './components/TariffSettingsModal';
 import {
@@ -189,6 +188,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [initialBootSettled, setInitialBootSettled] = useState(false);
+  const [bootOverlayFading, setBootOverlayFading] = useState(false);
+  const [bootOverlayHidden, setBootOverlayHidden] = useState(false);
   const initialBootSettledRef = useRef(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -608,14 +609,33 @@ export default function App() {
       });
     };
 
+    const safetyTimer = window.setTimeout(() => {
+      markBootSettled();
+    }, 4500);
+
     void initAuth();
 
     return () => {
       cancelled = true;
+      window.clearTimeout(safetyTimer);
       if (unsubscribeAuth) unsubscribeAuth();
       detachCloudListeners();
     };
   }, [detachCloudListeners, formatAuthError, runInitialCloudSync, showToast]);
+
+  useEffect(() => {
+    if (!initialBootSettled) return;
+    const rafId = window.requestAnimationFrame(() => {
+      setBootOverlayFading(true);
+    });
+    const hideTimer = window.setTimeout(() => {
+      setBootOverlayHidden(true);
+    }, 220);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(hideTimer);
+    };
+  }, [initialBootSettled]);
 
   const handleResolveSyncConflict = async (choice: SyncResolutionChoice) => {
     if (!pendingConflict || isResolvingConflict) return;
@@ -1393,7 +1413,17 @@ export default function App() {
   return (
     <ErrorBoundary lang={language}>
       <div className="min-h-screen bg-[#F6F7F9] text-slate-900 flex flex-col">
-        <SplashScreen lang={language} isReady={initialBootSettled} />
+        {!bootOverlayHidden && (
+          <div
+            aria-hidden="true"
+            style={{ transitionDuration: '200ms' }}
+            className={`fixed inset-0 z-50 bg-[#0F172A] transition-opacity ease-out ${
+              bootOverlayFading
+                ? 'opacity-0 pointer-events-none'
+                : 'opacity-100'
+            }`}
+          />
+        )}
         <OfflineIndicator lang={language} />
 
         {/* Branded Graphite-Black & Yellow Industrial Header */}
