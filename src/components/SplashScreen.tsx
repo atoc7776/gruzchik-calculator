@@ -68,9 +68,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       <img
         src="/pwa-512x512.png"
         alt="Тяжёлый случай"
-        width={128}
-        height={128}
-        className="h-32 w-32 rounded-[28px] object-cover"
+        width={192}
+        height={192}
+        className="h-48 w-48 rounded-[36px] object-cover"
       />
 
       <div className="absolute bottom-12 inset-x-0 flex flex-col items-center px-6 pointer-events-none">
