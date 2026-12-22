@@ -851,18 +851,49 @@ export default function App() {
     return preorders.filter((p) => p.orderDate >= today).length;
   }, [preorders]);
 
-  const handleStartTimer = useCallback(() => {
-    const ts = Date.now();
-    setTimerState((prev) => ({
-      startedAt: ts,
-      accumulatedSeconds: 0,
-      isPaused: false,
-      sourcePreOrderId: calcState.sourcePreOrderId ?? prev.sourcePreOrderId,
-    }));
-    setCalcState((prev) =>
-      prev.hourlyEnabled ? prev : { ...prev, hourlyEnabled: true }
-    );
-  }, [calcState.sourcePreOrderId]);
+  const handleStartTimer = useCallback(
+    (customStartedAt?: number) => {
+      const nowTs = Date.now();
+      const safeStart =
+        typeof customStartedAt === 'number' && Number.isFinite(customStartedAt)
+          ? Math.min(customStartedAt, nowTs)
+          : nowTs;
+      setTimerState((prev) => ({
+        startedAt: safeStart,
+        accumulatedSeconds: 0,
+        isPaused: false,
+        sourcePreOrderId: calcState.sourcePreOrderId ?? prev.sourcePreOrderId,
+      }));
+      setCalcState((prev) =>
+        prev.hourlyEnabled ? prev : { ...prev, hourlyEnabled: true }
+      );
+    },
+    [calcState.sourcePreOrderId]
+  );
+
+  const handleAdjustTimerStart = useCallback((newStartedAt: number) => {
+    const nowTs = Date.now();
+    if (!Number.isFinite(newStartedAt) || newStartedAt > nowTs) return;
+    setTimerState((prev) => {
+      if (prev.isPaused) {
+        return {
+          ...prev,
+          startedAt: null,
+          accumulatedSeconds: Math.max(
+            0,
+            Math.floor((nowTs - newStartedAt) / 1000)
+          ),
+          isPaused: true,
+        };
+      }
+      return {
+        ...prev,
+        startedAt: newStartedAt,
+        accumulatedSeconds: 0,
+        isPaused: false,
+      };
+    });
+  }, []);
 
   const handlePauseTimer = useCallback(() => {
     const nowTs = Date.now();
@@ -913,11 +944,27 @@ export default function App() {
   }, []);
 
   const handleResetCalculator = () => {
+    const isTimerActive =
+      timerState.startedAt !== null ||
+      timerState.isPaused ||
+      timerState.accumulatedSeconds > 0;
     setCalcState((prev) => ({
       ...createInitialCalculatorState(tariffs),
       selectedDate: prev.selectedDate,
     }));
-    setTimerState(EMPTY_SHIFT_TIMER_STATE);
+    if (isTimerActive) {
+      showToast(
+        tr(
+          language,
+          timerState.isPaused
+            ? 'Поля очищены. Таймер на паузе и не сброшен'
+            : 'Поля очищены. Таймер продолжает идти',
+          timerState.isPaused
+            ? 'Câmpurile au fost golite. Cronometrul este în pauză'
+            : 'Câmpurile au fost golite. Cronometrul continuă'
+        )
+      );
+    }
   };
 
   const handleSaveSettings = (
@@ -1662,6 +1709,7 @@ export default function App() {
               sourceTags={sourceTags}
               onChange={setCalcState}
               onStartTimer={handleStartTimer}
+              onAdjustTimerStart={handleAdjustTimerStart}
               onPauseTimer={handlePauseTimer}
               onResumeTimer={handleResumeTimer}
               onResetTimer={handleResetTimer}

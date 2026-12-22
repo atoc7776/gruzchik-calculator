@@ -52,7 +52,8 @@ interface CalculatorViewProps {
   onCommitAddress?: (address: string) => void;
   sourceTags: string[];
   onChange: React.Dispatch<React.SetStateAction<CalculatorState>>;
-  onStartTimer: () => void;
+  onStartTimer: (customStartedAt?: number) => void;
+  onAdjustTimerStart: (newStartedAt: number) => void;
   onPauseTimer: () => void;
   onResumeTimer: () => void;
   onResetTimer: () => void;
@@ -79,6 +80,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   sourceTags,
   onChange,
   onStartTimer,
+  onAdjustTimerStart,
   onPauseTimer,
   onResumeTimer,
   onResetTimer,
@@ -316,11 +318,15 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       <ShiftTimerWidget
         lang={lang}
         timerState={timerState}
+        calcState={state}
+        tariffs={tariffs}
         onStartOrder={onStartTimer}
+        onAdjustStart={onAdjustTimerStart}
         onPauseOrder={onPauseTimer}
         onResumeOrder={onResumeTimer}
         onResetTimer={onResetTimer}
         onApplyElapsed={onApplyTimerElapsed}
+        onNotify={onNotify}
       />
 
       {state.sourcePreOrderId && (
@@ -1972,11 +1978,34 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             )}
           </section>
 
-          <div className="flex justify-end pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {timerState.startedAt !== null ||
+            timerState.isPaused ||
+            timerState.accumulatedSeconds > 0 ? (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] font-semibold text-amber-950">
+                <Timer className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                <span>
+                  {timerState.isPaused
+                    ? tr(
+                        lang,
+                        'Таймер на паузе и не сбросится при очистке полей',
+                        'Cronometrul este în pauză și nu va fi resetat la golirea câmpurilor'
+                      )
+                    : tr(
+                        lang,
+                        'Таймер продолжает идти — очистятся только поля формы',
+                        'Cronometrul continuă — se vor goli doar câmpurile formularului'
+                      )}
+                </span>
+              </div>
+            ) : (
+              <span />
+            )}
+
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/60 hover:text-slate-900"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/60 hover:text-slate-900 ml-auto"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>
